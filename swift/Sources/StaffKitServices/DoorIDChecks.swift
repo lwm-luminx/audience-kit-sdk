@@ -14,9 +14,44 @@ public struct DoorIDPolicy: Decodable, Sendable, Hashable {
     public let visualCheck: String?
     public let citation: String?
     public let summary: String
+    /// Whether the venue checks IDs at its door (`Venue.doorIdChecks`, a manager's switch). When false, show no ID tools:
+    /// the API refuses ID checks there.
+    public let enabled: Bool
+    /// Whether the log keeps the card's details (Utah, by law) or only whether each ID passed (everywhere else).
+    public let keepsDetails: Bool
+    /// What the door must tell guests: NONE, SIGN (post `noticeText` at the door, e.g. Nebraska) or CONSENT (ask the
+    /// guest before scanning, e.g. Georgia).
+    public let notice: String
+    public let noticeText: String?
+    /// Whether the state treats a valid scan relied on in good faith as a defence (the results log is the proof).
+    public let defense: Bool
 
+    public var needsConsent: Bool { notice == "CONSENT" }
+    public var needsSign: Bool { notice == "SIGN" }
     public var scansEveryone: Bool { scan == "EVERYONE" }
-    static let fields = "jurisdiction scan retentionHours drinkingAge visualCheck citation summary"
+    static let fields = "jurisdiction scan retentionHours drinkingAge visualCheck citation summary enabled keepsDetails notice noticeText defense"
+
+    enum CodingKeys: String, CodingKey {
+        case jurisdiction, scan, retentionHours, drinkingAge, visualCheck, citation, summary, enabled, keepsDetails
+        case notice, noticeText, defense
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        jurisdiction = try c.decodeIfPresent(String.self, forKey: .jurisdiction)
+        scan = try c.decode(String.self, forKey: .scan)
+        retentionHours = try c.decode(Int.self, forKey: .retentionHours)
+        drinkingAge = try c.decode(Int.self, forKey: .drinkingAge)
+        visualCheck = try c.decodeIfPresent(String.self, forKey: .visualCheck)
+        citation = try c.decodeIfPresent(String.self, forKey: .citation)
+        summary = try c.decode(String.self, forKey: .summary)
+        // Missing means a server from before the switch: treat ID checks as off rather than show tools it may refuse.
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        keepsDetails = try c.decodeIfPresent(Bool.self, forKey: .keepsDetails) ?? true
+        notice = try c.decodeIfPresent(String.self, forKey: .notice) ?? "NONE"
+        noticeText = try c.decodeIfPresent(String.self, forKey: .noticeText)
+        defense = try c.decodeIfPresent(Bool.self, forKey: .defense) ?? false
+    }
 }
 
 /// One ID the door checked, as its log keeps it until `expiresAt`.
@@ -154,6 +189,20 @@ extension VenueManagementClient {
         if let suspect { input["suspect"] = .bool(suspect) }
         return try await session.graphQL("mutation DoorMarkID($input: IdCheckMarkInput!) { markIdCheck(input: $input) { idCheck { \(DoorIDCheck.fields) } } }",
             variables: ["input": .object(input)], as: Response.self).markIdCheck.idCheck
+    }
+
+    /// Turns the venue's door ID checks on or off (`updateVenue` `doorIdChecks`; its managers). Answers the venue's ID
+    /// rules as they now stand, `enabled` included.
+    public func setDoorIDChecks(venueID: String, enabled: Bool) async throws -> DoorIDPolicy? {
+        struct Response: Decodable, Sendable {
+            struct Venue: Decodable, Sendable { let idCheckPolicy: DoorIDPolicy? }
+            struct Payload: Decodable, Sendable { let venue: Venue }
+            let updateVenue: Payload
+        }
+        let variables: [String: GraphQLValue] = ["input": .object(["id": .string(venueID),
+                                                                   "venue": .object(["doorIdChecks": .bool(enabled)])])]
+        return try await session.graphQL("mutation DoorIDChecksSet($input: VenueUpdateInput!) { updateVenue(input: $input) { venue { idCheckPolicy { \(DoorIDPolicy.fields) } } } }",
+            variables: variables, as: Response.self).updateVenue.venue.idCheckPolicy
     }
 
     /// The venue's ID rules and its log as it stands. Nil when the API predates door ID checks.

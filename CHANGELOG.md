@@ -9,6 +9,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   `InstagramSignIn.signIn(publish: true)` asks Instagram to publish too, and
   `SocialAccountsClient.linkInstagram(_:ticket:verifier:)` hands the ticket to `connectSocialInstagram`.
   `LinkedSocialAccounts.instagramHint` now points to Link Instagram.
+- Swift: door ID checks are a venue's choice. `DoorIDPolicy.enabled` (API `Venue.doorIdChecks`, off unless a manager
+  turns it on; show no ID tools when false, as the API refuses checks there) and `keepsDetails` (Utah's log keeps the
+  card's details; everywhere else it keeps only whether the ID passed). `setDoorIDChecks(venueID:enabled:)` flips the
+  switch. `notice` (NONE, SIGN, CONSENT) with `noticeText`, and `defense`, from the API's per-state rules: Nebraska's
+  door posts a sign, Georgia's asks the guest first. A policy from a server without the switch decodes as
+  `enabled: false`.
 - Swift and Kotlin: the general app's (Tonight's) signed-out guest. `signInAsGuest(device:)` (`POST /v1/token/guest`)
   stores a read-only session and answers the demo room (`GuestDemo`: venue ID and the point to report outside every
   venue); `Credential.guest` / `SignInResult.guest` say a session is one. A guest's refused mutation has
@@ -23,6 +29,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   `startsAt`/`endsAt`, `showing(at:)` so a screen switches over by itself); `WindDownSettings` a venue's default or
   an event's override, with `inherited` and `effective`; `WindDownChange` sends only changed fields and null to
   inherit. `VenueManagementClient.screenWindDown(venueID:)` answers nil from a server from before wind-downs.
+
+## Node 0.5.3 (2026-11-28)
+
+- Node only: the poster builder's venues carry `adultVenue` (`Website.PosterVenue.adultVenue`, and on
+  `PosterEvent.venue.venue`), so a poster offers the adult-venue slogan lines only for a venue flagged for adult
+  content, never on the maker's say-so.
 
 ## Node 0.5.2 (2026-11-28)
 

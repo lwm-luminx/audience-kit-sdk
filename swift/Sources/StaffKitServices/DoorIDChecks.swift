@@ -19,12 +19,21 @@ public struct DoorIDPolicy: Decodable, Sendable, Hashable {
     public let enabled: Bool
     /// Whether the log keeps the card's details (Utah, by law) or only whether each ID passed (everywhere else).
     public let keepsDetails: Bool
+    /// What the door must tell guests: NONE, SIGN (post `noticeText` at the door, e.g. Nebraska) or CONSENT (ask the
+    /// guest before scanning, e.g. Georgia).
+    public let notice: String
+    public let noticeText: String?
+    /// Whether the state treats a valid scan relied on in good faith as a defence (the results log is the proof).
+    public let defense: Bool
 
+    public var needsConsent: Bool { notice == "CONSENT" }
+    public var needsSign: Bool { notice == "SIGN" }
     public var scansEveryone: Bool { scan == "EVERYONE" }
-    static let fields = "jurisdiction scan retentionHours drinkingAge visualCheck citation summary enabled keepsDetails"
+    static let fields = "jurisdiction scan retentionHours drinkingAge visualCheck citation summary enabled keepsDetails notice noticeText defense"
 
     enum CodingKeys: String, CodingKey {
         case jurisdiction, scan, retentionHours, drinkingAge, visualCheck, citation, summary, enabled, keepsDetails
+        case notice, noticeText, defense
     }
 
     public init(from decoder: any Decoder) throws {
@@ -39,6 +48,9 @@ public struct DoorIDPolicy: Decodable, Sendable, Hashable {
         // Missing means a server from before the switch: treat ID checks as off rather than show tools it may refuse.
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
         keepsDetails = try c.decodeIfPresent(Bool.self, forKey: .keepsDetails) ?? true
+        notice = try c.decodeIfPresent(String.self, forKey: .notice) ?? "NONE"
+        noticeText = try c.decodeIfPresent(String.self, forKey: .noticeText)
+        defense = try c.decodeIfPresent(Bool.self, forKey: .defense) ?? false
     }
 }
 

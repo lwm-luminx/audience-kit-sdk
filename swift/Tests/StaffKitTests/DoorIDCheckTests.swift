@@ -13,7 +13,7 @@ private func sent(_ stub: Stub) throws -> (query: String, input: [String: Any]) 
     return (body["query"] as? String ?? "", variables["input"] as? [String: Any] ?? [:])
 }
 private let licence = "@\n\u{1e}\rANSI 636040100001DL00310250DLDAQ123456789\nDCSDOE\nDACALEX\nDBB06151995\nDBA06152029\r"
-private let policy = #"{"jurisdiction":"UT","scan":"EVERYONE","retentionHours":168,"drinkingAge":21,"visualCheck":"Look for NO ALCOHOL SALE","citation":"Utah Code 32B-1-407","summary":"Scan every ID","enabled":true,"keepsDetails":true}"#
+private let policy = #"{"jurisdiction":"UT","scan":"EVERYONE","retentionHours":168,"drinkingAge":21,"visualCheck":"Look for NO ALCOHOL SALE","citation":"Utah Code 32B-1-407","summary":"Scan every ID","enabled":true,"keepsDetails":true,"notice":"NONE","defense":false}"#
 private let check = #"{"id":"c1","entry":"SCAN","documentKind":"DRIVERS_LICENSE","outcome":"OK","name":"Alex Doe","age":31,"birthDate":"1995-06-15","expiresOn":"2029-06-15","gender":"female","issuer":"UT","idNumber":null,"noAlcoholSale":false,"checkedAt":"2026-11-13T06:00:00Z","expiresAt":"2026-11-20T06:00:00Z"}"#
 
 @Test func theDoorSendsALicenceToTheIDCheckAndAPassToTheCover() async throws {
@@ -78,5 +78,9 @@ private let check = #"{"id":"c1","entry":"SCAN","documentKind":"DRIVERS_LICENSE"
 
     let old = #"{"jurisdiction":"WA","scan":"OPTIONAL","retentionHours":24,"drinkingAge":21,"summary":"Up to you"}"#
     let decoded = try JSONDecoder().decode(DoorIDPolicy.self, from: Data(old.utf8))
-    #expect(decoded.enabled == false && decoded.keepsDetails == true)
+    #expect(decoded.enabled == false && decoded.keepsDetails == true && decoded.notice == "NONE" && !decoded.defense)
+
+    let georgia = #"{"scan":"OPTIONAL","retentionHours":24,"drinkingAge":21,"summary":"Ask first","enabled":true,"keepsDetails":false,"notice":"CONSENT","noticeText":"Ask the guest before scanning their ID.","defense":false}"#
+    let ga = try JSONDecoder().decode(DoorIDPolicy.self, from: Data(georgia.utf8))
+    #expect(ga.needsConsent && !ga.needsSign && ga.noticeText == "Ask the guest before scanning their ID.")
 }

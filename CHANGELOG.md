@@ -20,6 +20,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   an event's override, with `inherited` and `effective`; `WindDownChange` sends only changed fields and null to
   inherit. `VenueManagementClient.screenWindDown(venueID:)` answers nil from a server from before wind-downs.
 
+## Node 0.5.3 (2026-11-28)
+
+- Node only: the poster builder's venues carry `adultVenue` (`Website.PosterVenue.adultVenue`, and on
+  `PosterEvent.venue.venue`), so a poster offers the adult-venue slogan lines only for a venue flagged for adult
+  content, never on the maker's say-so.
+
 ## Node 0.5.2 (2026-11-28)
 
 - Node only: `Website.WebsiteClient.audienceStats(subdomain)` reads an audience's public headline numbers

@@ -188,6 +188,8 @@ export interface Post {
 export interface PosterVenue {
   id: string;
   name: string | null;
+  /** Flagged for adult content: only then may its posters use the adult-venue slogan lines. */
+  adultVenue: boolean;
   locale: { name: string | null } | null;
   profile: { address: string | null } | null;
 }
@@ -209,7 +211,10 @@ export interface PosterEvent {
   name: string | null;
   startAt: string | null;
   endAt: string | null;
-  venue: { name: string | null; venue: { id: string; name: string | null; locale: { name: string | null } | null } | null } | null;
+  venue: {
+    name: string | null;
+    venue: { id: string; name: string | null; adultVenue: boolean; locale: { name: string | null } | null } | null;
+  } | null;
   /** The series it's one date of; null for a one-off. */
   eventSeries: PosterSeries | null;
 }

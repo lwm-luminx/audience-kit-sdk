@@ -5,6 +5,15 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift and Kotlin: the general app's (Tonight's) signed-out guest. `signInAsGuest(device:)` (`POST /v1/token/guest`)
+  stores a read-only session and answers the demo room (`GuestDemo`: venue ID and the point to report outside every
+  venue); `Credential.guest` / `SignInResult.guest` say a session is one. A guest's refused mutation has
+  `isSignInRequired` (FORBIDDEN, reason `sign_in_required`): offer sign-in.
+- Swift and Kotlin: `scannedCode(_:)` (`GET /v1/public/codes?url=`) says what a scanned share link, short link or
+  safety poster names and where it opens (`ScannedCode.opensIn`: here, the venue's own audience app with its store
+  links, or the web).
+- Swift and Kotlin: `reportLocation(_:)` records where the device is and answers `WhereYouAre` (the venue it's in, if
+  any), so an app that shows only the venue you're at needn't write the mutation itself.
 - Swift: end-of-event wind-downs on venue screens (API `screenWindDown`, `windDown`, `saveWindDown`,
   `startWindDown`, `stopWindDown`). `ScreenWindDown` is tonight's closing screen (headline, message, reminder lines,
   `startsAt`/`endsAt`, `showing(at:)` so a screen switches over by itself); `WindDownSettings` a venue's default or

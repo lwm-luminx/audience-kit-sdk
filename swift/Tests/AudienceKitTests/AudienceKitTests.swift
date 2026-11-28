@@ -162,6 +162,61 @@ private func makeClient(
         #expect(body["host"] as? String == "hotmess.admin.audiencekit.com")
     }
 
+    @Test func signsInAsTheGeneralAppGuest() async throws {
+        let stub = Stub { request in
+            let token = tokenJSON(request, token: "jwt-guest", userId: "u-guest").dropLast()
+            return .json(status: 200, body: token + #","guest":true,"demo":{"venueId":"v-demo","latitude":37.7793,"#
+                + #""longitude":-122.4194}}"#)
+        }
+        let (client, store) = makeClient(stub, host: "tonight.admin.audiencekit.com", token: nil)
+
+        let result = try await client.signInAsGuest(device: device)
+
+        #expect(result.credential.guest)
+        #expect(result.demo == GuestDemo(venueId: "v-demo", latitude: 37.7793, longitude: -122.4194))
+        #expect(try store.load()?.guest == true)
+        let request = try #require(stub.requests.first)
+        #expect(request.path == "/v1/token/guest")
+        #expect(request.header("Authorization") == nil)
+        #expect(try request.jsonBody()["host"] as? String == "tonight.admin.audiencekit.com")
+    }
+
+    @Test func refusesAGuestOutsideTheGeneralApp() async throws {
+        let stub = Stub { _ in
+            .json(status: 403, body: #"{"error":"FORBIDDEN","message":"Guests can only use Tonight","reason":"wrong_audience"}"#)
+        }
+        let (client, _) = makeClient(stub, token: nil)
+
+        await #expect(throws: AudienceKitError.self) { try await client.signInAsGuest(device: device) }
+    }
+
+    @Test func looksUpAScannedCode() async throws {
+        let stub = Stub { _ in
+            .json(status: 200, body: #"{"kind":"venue","venueId":"v-1","eventId":null,"helpCode":null,"#
+                + #""opensIn":"audience_app","listedInTonight":false,"webUrl":"https://hotmess.social/v/AbCdEfGh","#
+                + #""audience":{"name":"Hot Mess","subdomain":"hotmess","iosBundleId":"social.hotmess.HotMess","#
+                + #""appStoreUrl":"https://apps.apple.com/app/id1","androidPackage":"social.hotmess.app","#
+                + #""playStoreUrl":"https://play.google.com/store/apps/details?id=social.hotmess.app"}}"#)
+        }
+        let (client, _) = makeClient(stub, token: nil)
+
+        let code = try await client.scannedCode("https://hotmess.social/v/AbCdEfGh")
+
+        #expect(code.opensIn == .audienceApp)
+        #expect(code.audience?.name == "Hot Mess")
+        let request = try #require(stub.requests.first)
+        #expect(request.path == "/v1/public/codes")
+        #expect(request.url.query?.contains("url=https") == true)
+    }
+
+    @Test func tellsWhenAGuestMustSignIn() {
+        let error = AudienceKitError.graphQL([GraphQLError(message: "Sign in to do that",
+                                                           extensions: ["code": .string("FORBIDDEN"),
+                                                                        "reason": .string("sign_in_required")])])
+        #expect(error.isSignInRequired)
+        #expect(!AudienceKitError.forbidden.isSignInRequired)
+    }
+
     @Test func connectsFacebookToTheSignedInAccount() async throws {
         let stub = Stub { request in .json(status: 200, body: tokenJSON(request, token: "jwt-4", userId: "u-2")) }
         let (client, store) = makeClient(stub, token: "jwt-3")
@@ -937,6 +992,21 @@ private func makeClient(
         let withBeacon = Coordinate(latitude: 1, longitude: 2).coordinatesInput(beaconMajor: 7, beaconMinor: 0)
         #expect(withBeacon == ["latitude": 1.0, "longitude": 2.0, "beaconMajor": 7])
         #expect(Coordinate(latitude: 1, longitude: 2).graphQLValue == ["latitude": 1.0, "longitude": 2.0])
+    }
+
+    @Test func reportsWhereTheDeviceIs() async throws {
+        let stub = Stub { _ in
+            .json(status: 200, body: #"{"data":{"reportLocation":{"venue":{"id":"v-1","name":"The Review Room"}}}}"#)
+        }
+        let (client, _) = makeClient(stub)
+
+        let place = try await client.reportLocation(Coordinate(latitude: 37.7793, longitude: -122.4194))
+
+        #expect(place.venue == WhereYouAre.VenueRef(id: "v-1", name: "The Review Room"))
+        let body = try #require(stub.requests.first).jsonBody()
+        #expect(body["operationName"] as? String == "ReportLocation")
+        let position = try #require((body["variables"] as? [String: Any])?["position"] as? [String: Any])
+        #expect(position["latitude"] as? Double == 37.7793)
     }
 
     @Test func setsAnRSVP() async throws {

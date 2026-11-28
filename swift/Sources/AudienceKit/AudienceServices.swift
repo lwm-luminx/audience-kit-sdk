@@ -161,3 +161,44 @@ extension AudienceSession {
     }
 
 }
+
+/// Where a reported position is (``AudienceSession/reportLocation(_:beaconMajor:)``): the venue it's in, if any.
+public struct WhereYouAre: Decodable, Sendable, Hashable {
+    /// A venue by its ID and name: enough to open its page (``AudienceSession/venueDetail(id:recentMessages:)``).
+    public struct VenueRef: Decodable, Sendable, Hashable {
+        public let id: String
+        public let name: String
+
+        public init(id: String, name: String) {
+            self.id = id
+            self.name = name
+        }
+    }
+
+    /// The venue the position is in; nil when it's in none.
+    public let venue: VenueRef?
+
+    public init(venue: VenueRef?) {
+        self.venue = venue
+    }
+}
+
+struct ReportLocationResponse: Decodable, Sendable {
+    var reportLocation: WhereYouAre
+}
+
+extension AudienceSession {
+    static let reportLocationMutation = """
+    mutation ReportLocation($position: CoordinatesInput!) {
+      reportLocation(input: { position: $position }) { venue { id name } }
+    }
+    """
+
+    /// Records where the device is and answers the venue it's in, if any (`reportLocation`). The general app's guest
+    /// may call it too: outside every venue it reports ``GuestDemo``'s point to be in the demo room.
+    public func reportLocation(_ position: Coordinate, beaconMajor: Int? = nil) async throws -> WhereYouAre {
+        try await graphQL(Self.reportLocationMutation,
+                          variables: ["position": position.coordinatesInput(beaconMajor: beaconMajor)],
+                          operationName: "ReportLocation", as: ReportLocationResponse.self).reportLocation
+    }
+}

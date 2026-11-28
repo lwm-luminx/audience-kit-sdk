@@ -275,6 +275,60 @@ class SignInTest {
     }
 
     @Test
+    fun signsInAsTheGeneralAppGuest() = runTest {
+        val stub = StubTransport {
+            StubTransport.json(200, """{"token":"jwt-guest","userId":"u-guest","audienceId":"$AUDIENCE_ID","role":"member","endpoint":"https://api.audiencekit.test/graphql","guest":true,"demo":{"venueId":"v-demo","latitude":37.7793,"longitude":-122.4194}}""")
+        }
+        val (client, store) = makeClient(stub, token = null)
+
+        val result = client.signInAsGuest(device)
+
+        assertTrue(result.guest)
+        assertEquals(GuestDemo("v-demo", 37.7793, -122.4194), result.demo)
+        assertEquals("jwt-guest", store.loadToken())
+        val request = stub.requests.single()
+        assertEquals("/v1/token/guest", request.path)
+        assertNull(request.header("Authorization"))
+        assertEquals("hotmess.admin.audiencekit.com", request.jsonBody().string("host"))
+    }
+
+    @Test
+    fun looksUpAScannedCode() = runTest {
+        val stub = StubTransport {
+            StubTransport.json(200, """{"kind":"venue","venueId":"v-1","eventId":null,"helpCode":null,"opensIn":"audience_app","listedInTonight":false,"webUrl":"https://hotmess.social/v/AbCdEfGh","audience":{"name":"Hot Mess","subdomain":"hotmess","iosBundleId":"social.hotmess.HotMess","appStoreUrl":"https://apps.apple.com/app/id1","androidPackage":"social.hotmess.app","playStoreUrl":"https://play.google.com/store/apps/details?id=social.hotmess.app"}}""")
+        }
+        val (client, _) = makeClient(stub, token = null)
+
+        val code = client.scannedCode("https://hotmess.social/v/AbCdEfGh")
+
+        assertEquals(ScannedCode.Destination.AUDIENCE_APP, code.opensIn)
+        assertEquals("social.hotmess.app", code.audience?.androidPackage)
+        assertEquals("/v1/public/codes", stub.requests.single().path)
+    }
+
+    @Test
+    fun reportsWhereTheDeviceIs() = runTest {
+        val stub = StubTransport {
+            StubTransport.json(200, """{"data":{"reportLocation":{"venue":{"id":"v-1","name":"The Review Room"}}}}""")
+        }
+        val (client, _) = makeClient(stub)
+
+        val place = client.reportLocation(Coordinates(37.7793, -122.4194))
+
+        assertEquals(WhereYouAre.VenueRef("v-1", "The Review Room"), place.venue)
+        assertEquals("ReportLocation", stub.requests.single().jsonBody().string("operationName"))
+    }
+
+    @Test
+    fun tellsWhenAGuestMustSignIn() {
+        val error = AudienceKitException.GraphQL(
+            listOf(GraphQLError("Sign in to do that", extensions = mapOf("code" to JsonPrimitive("FORBIDDEN"), "reason" to JsonPrimitive("sign_in_required")))),
+        )
+        assertTrue(error.isSignInRequired)
+        assertFalse(AudienceKitException.GraphQL(listOf(GraphQLError("no"))).isSignInRequired)
+    }
+
+    @Test
     fun connectsGoogleToTheSignedInAccount() = runTest {
         val stub = StubTransport {
             StubTransport.json(200, """{"token":"jwt-connected","userId":"u-1","audienceId":"$AUDIENCE_ID","role":"member","endpoint":"https://api.audiencekit.test/graphql"}""")

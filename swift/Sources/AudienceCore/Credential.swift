@@ -27,6 +27,9 @@ public struct Credential: Codable, Sendable, Hashable {
     /// The API version (``AudienceKitSDK/apiVersion``) the credential was issued under. Stored with it, so a client
     /// can tell a credential from before a contract break.
     public let apiVersion: String
+    /// Whether this is the general app's signed-out guest (``AudienceSession/signInAsGuest(device:)``), which reads
+    /// and changes nothing.
+    public let guest: Bool
 
     public init(
         token: String,
@@ -36,7 +39,8 @@ public struct Credential: Codable, Sendable, Hashable {
         endpoint: URL,
         venueDeviceId: String? = nil,
         expiresAt: Date? = nil,
-        apiVersion: String = AudienceKitSDK.apiVersion
+        apiVersion: String = AudienceKitSDK.apiVersion,
+        guest: Bool = false
     ) {
         self.token = token
         self.userId = userId
@@ -46,6 +50,7 @@ public struct Credential: Codable, Sendable, Hashable {
         self.venueDeviceId = venueDeviceId
         self.expiresAt = expiresAt
         self.apiVersion = apiVersion
+        self.guest = guest
     }
 
     /// Whether the session has expired at `date`. Sessions with no `expiresAt` never do.
@@ -69,7 +74,7 @@ public struct Credential: Codable, Sendable, Hashable {
     // MARK: Codable
 
     private enum CodingKeys: String, CodingKey {
-        case token, userId, audienceId, role, endpoint, venueDeviceId, expiresAt, apiVersion
+        case token, userId, audienceId, role, endpoint, venueDeviceId, expiresAt, apiVersion, guest
     }
 
     public init(from decoder: any Decoder) throws {
@@ -95,6 +100,7 @@ public struct Credential: Codable, Sendable, Hashable {
             expiresAt = nil
         }
         apiVersion = try container.decodeIfPresent(String.self, forKey: .apiVersion) ?? AudienceKitSDK.apiVersion
+        guest = try container.decodeIfPresent(Bool.self, forKey: .guest) ?? false
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -107,5 +113,6 @@ public struct Credential: Codable, Sendable, Hashable {
         try container.encode(venueDeviceId, forKey: .venueDeviceId)
         try container.encode(expiresAt.map(ISO8601.string(from:)), forKey: .expiresAt)
         try container.encode(apiVersion, forKey: .apiVersion)
+        if guest { try container.encode(guest, forKey: .guest) }
     }
 }

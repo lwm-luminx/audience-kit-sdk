@@ -282,6 +282,14 @@ export class WebsiteClient {
     }
   }
 
+  /**
+   * An audience's public headline numbers (`GET /v1/public/audiences/:subdomain/stats`), with no sign-in: its cities,
+   * venues, events ahead and talent, in all and by country. `subdomain` names the audience (`hotmess`).
+   */
+  audienceStats(subdomain: string): Promise<Models.AudienceStats> {
+    return this.json<Models.AudienceStats>(`/v1/public/audiences/${encodeURIComponent(subdomain)}/stats`);
+  }
+
   /** The promoted placement rate card (`GET /v1/promoted/rate_card`). */
   rateCard<T = Json>(): Promise<T> {
     return this.json<T>("/v1/promoted/rate_card");

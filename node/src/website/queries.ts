@@ -66,9 +66,9 @@ export const post = `query Post($id: ID!) {
 
 // The poster builder looks a venue up by name, then fills the poster from it or from one of its nights: a one-off
 // event, or a whole recurring series (never one date of a series).
-export const POSTER_VENUE_FIELDS = "id name locale { name } profile { address }";
+export const POSTER_VENUE_FIELDS = "id name adultVenue locale { name } profile { address }";
 export const POSTER_SERIES_FIELDS = "id name recurrenceText startTime timeZone";
-export const POSTER_EVENT_FIELDS = `id name startAt endAt venue { name venue { id name locale { name } } } eventSeries { ${POSTER_SERIES_FIELDS} }`;
+export const POSTER_EVENT_FIELDS = `id name startAt endAt venue { name venue { id name adultVenue locale { name } } } eventSeries { ${POSTER_SERIES_FIELDS} }`;
 
 export const posterSearch = `query PosterSearch($search: String!) {
   venues { list(search: $search, first: 8) { nodes { ${POSTER_VENUE_FIELDS} } } }

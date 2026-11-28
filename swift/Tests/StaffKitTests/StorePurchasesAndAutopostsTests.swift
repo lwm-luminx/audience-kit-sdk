@@ -17,7 +17,8 @@ private func managementSession(_ stub: Stub) -> AudienceManagementSession {
         .record(signedTransaction: "jws", for: .person(id: "p1"))
     #expect(entitlement.active)
     #expect(entitlement.plan == "social_posting")
-    let input = try #require(((try #require(stub.requests.last).jsonBody()["variables"] as? [String: Any])?["input"]) as? [String: Any])
+    let inputRequest = try #require(stub.requests.last)
+    let input = try #require(((try inputRequest.jsonBody()["variables"] as? [String: Any])?["input"]) as? [String: Any])
     #expect(input["signedTransaction"] as? String == "jws")
     #expect(input["ownerKind"] as? String == "PERSON")
     #expect(input["ownerId"] as? String == "p1")
@@ -46,7 +47,8 @@ private func managementSession(_ stub: Stub) -> AudienceManagementSession {
     let client = SocialAutopostsClient(session: managementSession(stub))
     let plan = try await client.save(personID: "p1", slots: [AutopostSlot(wday: 5, hour: 12, kind: "my_post")], paused: true)
     #expect(plan.paused)
-    let input = try #require(((try #require(stub.requests.last).jsonBody()["variables"] as? [String: Any])?["input"]) as? [String: Any])
+    let inputRequest = try #require(stub.requests.last)
+    let input = try #require(((try inputRequest.jsonBody()["variables"] as? [String: Any])?["input"]) as? [String: Any])
     #expect(input["ownerId"] as? String == "p1")
     #expect(input["paused"] as? Bool == true)
     #expect(input["accountIds"] == nil)
@@ -55,7 +57,8 @@ private func managementSession(_ stub: Stub) -> AudienceManagementSession {
 
     let queued = AutopostQueuedPostFixture.draft
     _ = try? await client.approve(queued, personID: "p1", body: "New words")
-    let approve = try #require(((try #require(stub.requests.last).jsonBody()["variables"] as? [String: Any])?["input"]) as? [String: Any])
+    let approveRequest = try #require(stub.requests.last)
+    let approve = try #require(((try approveRequest.jsonBody()["variables"] as? [String: Any])?["input"]) as? [String: Any])
     #expect(approve["body"] as? String == "New words")
     #expect(approve["id"] as? String == "s1")
 }

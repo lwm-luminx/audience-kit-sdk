@@ -3,6 +3,18 @@
 One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/CHANGELOG.md](swift/CHANGELOG.md)
 (through 0.23.0) and [android/CHANGELOG.md](android/CHANGELOG.md) (through 0.19.0).
 
+## 0.111.0 (2026-11-28)
+
+- Swift: `StorePurchasesClient.record(signedTransaction:for:)` sends a StoreKit transaction to the API's
+  `recordStorePurchase` for an audience, venue, person or user, and answers the `StoreEntitlement` it grants. One
+  path for Backstage's social posting, Focus's audience plan and Velvet.
+- Swift: `SubscriptionStore` (StoreKit 2, Apple platforms): loads products, buys with the owner's ID as
+  `appAccountToken`, listens to `Transaction.updates`, restores, and finishes a transaction only once the API has
+  recorded it.
+- Swift: `SocialAutopostsClient` for a performer's automatic posts in Backstage: whether they hold the social posting
+  entitlement, their plan of `my_gig` and `my_post` slots, saving, running and deleting it, and approving or skipping
+  its drafts.
+
 ## Node 0.5.1 (2026-11-27)
 
 - Node only: the website's person page (`Website.Queries.personPage`, `Website.Person`) reads a person's `description`,

@@ -287,6 +287,14 @@ export class WebsiteClient {
     return this.json<T>("/v1/promoted/rate_card");
   }
 
+  /**
+   * An audience's public headline numbers (`GET /v1/public/audiences/:subdomain/stats`), counted for that audience
+   * alone; null for no such audience. No session needed.
+   */
+  audienceStats(subdomain: string): Promise<Models.AudienceStats | null> {
+    return this.jsonOrNull<Models.AudienceStats>(`/v1/public/audiences/${encodeURIComponent(subdomain)}/stats`);
+  }
+
   /** The cities with community resources (`GET /v1/audience/:id/community_resources/locales`). */
   async communityResourceLocales<T = Json>(): Promise<T> {
     return this.json<T>(`/v1/audience/${await this.client.audienceId()}/community_resources/locales`);

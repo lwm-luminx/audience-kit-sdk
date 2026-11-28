@@ -2,6 +2,13 @@
 
 The `audience-kit` npm package keeps its own version, separate from the Swift and Kotlin SDKs' `VERSION`.
 
+
+## Unreleased
+
+- `Website.WebsiteClient.audienceStats(subdomain)`: an audience's public headline numbers
+  (`GET /v1/public/audiences/:subdomain/stats`: venues, cities, upcoming events and talent, in all and per country),
+  typed as `AudienceStats`, null for no such audience. hotmess.social's live venues board reads it.
+
 ## 0.4.0 (2026-11-26)
 
 What a consumer website asks the API, moved here from hotmess.social so its pages use the SDK instead of their own

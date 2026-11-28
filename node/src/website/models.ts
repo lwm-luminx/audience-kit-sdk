@@ -273,3 +273,32 @@ export interface ShareLinkAnswer<T = Record<string, unknown>> {
   status: number;
   card: T | null;
 }
+
+/** One country's row in an audience's public stats. */
+export interface CountryStats {
+  /** ISO 3166 code ("US", "GB"). */
+  code: string;
+  /** Its time zone database name ("United States", "Britain (UK)"). */
+  name: string;
+  places: number;
+  venues: number;
+  events: number;
+  talent: number;
+}
+
+/**
+ * An audience's public headline numbers (`GET /v1/public/audiences/:subdomain/stats`): the venues it lists, the cities
+ * they're in, its upcoming events and its talent, in all and per country (most venues first). Counts only, for that
+ * audience alone.
+ */
+export interface AudienceStats {
+  /** The audience's name ("Hot Mess"). */
+  audience: string;
+  venues: number;
+  places: number;
+  events: number;
+  talent: number;
+  countries: CountryStats[];
+  /** When the API counted, ISO 8601. */
+  as_of: string;
+}

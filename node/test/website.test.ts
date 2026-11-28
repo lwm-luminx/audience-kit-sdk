@@ -232,6 +232,15 @@ describe("WebsiteClient public REST", () => {
     expect(await site.communityResources("gone")).toBeNull();
   });
 
+  it("reads an audience's public stats without a session, null for no such audience", async () => {
+    const stats = { audience: "Hot Mess", venues: 2, places: 1, events: 3, talent: 1, countries: [{ code: "US", name: "United States", places: 1, venues: 2, events: 3, talent: 1 }], as_of: "2026-11-28T21:00:00Z" };
+    const { site, stub } = website((request) => (request.path.endsWith("/nope/stats") ? json(404, {}) : json(200, stats)));
+    expect(await site.audienceStats("hotmess")).toEqual(stats);
+    expect(stub.last.path).toBe("/v1/public/audiences/hotmess/stats");
+    expect(stub.last.header("Authorization")).toBeUndefined();
+    expect(await site.audienceStats("nope")).toBeNull();
+  });
+
   it("follows a short link with the session, null for none", async () => {
     const { site, stub } = website((request) => (request.path.endsWith("/nope1234") ? json(404, {}) : json(200, { path: "/venues/v/chat" })));
     expect(await site.publicShortLink("abcd1234")).toBe("/venues/v/chat");

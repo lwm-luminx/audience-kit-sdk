@@ -67,7 +67,7 @@ public struct StorePurchasesClient: Sendable {
         struct Payload: Decodable, Sendable { let entitlement: StoreEntitlement }
         struct Response: Decodable, Sendable { let recordStorePurchase: Payload? }
         let response = try await session.graphQL("""
-            mutation StaffRecordStorePurchase($input: RecordStorePurchaseInput!) {
+            mutation StaffRecordStorePurchase($input: StorePurchaseRecordInput!) {
               recordStorePurchase(input: $input) { entitlement { id plan source status active expiresAt ownerKind ownerId } }
             }
             """, variables: ["input": .object([

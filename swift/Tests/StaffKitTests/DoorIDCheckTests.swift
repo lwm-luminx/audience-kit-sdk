@@ -13,7 +13,7 @@ private func sent(_ stub: Stub) throws -> (query: String, input: [String: Any]) 
     return (body["query"] as? String ?? "", variables["input"] as? [String: Any] ?? [:])
 }
 private let licence = "@\n\u{1e}\rANSI 636040100001DL00310250DLDAQ123456789\nDCSDOE\nDACALEX\nDBB06151995\nDBA06152029\r"
-private let policy = #"{"jurisdiction":"UT","scan":"EVERYONE","retentionHours":168,"drinkingAge":21,"visualCheck":"Look for NO ALCOHOL SALE","citation":"Utah Code 32B-1-407","summary":"Scan every ID"}"#
+private let policy = #"{"jurisdiction":"UT","scan":"EVERYONE","retentionHours":168,"drinkingAge":21,"visualCheck":"Look for NO ALCOHOL SALE","citation":"Utah Code 32B-1-407","summary":"Scan every ID","enabled":true,"keepsDetails":true}"#
 private let check = #"{"id":"c1","entry":"SCAN","documentKind":"DRIVERS_LICENSE","outcome":"OK","name":"Alex Doe","age":31,"birthDate":"1995-06-15","expiresOn":"2029-06-15","gender":"female","issuer":"UT","idNumber":null,"noAlcoholSale":false,"checkedAt":"2026-11-13T06:00:00Z","expiresAt":"2026-11-20T06:00:00Z"}"#
 
 @Test func theDoorSendsALicenceToTheIDCheckAndAPassToTheCover() async throws {
@@ -67,4 +67,16 @@ private let check = #"{"id":"c1","entry":"SCAN","documentKind":"DRIVERS_LICENSE"
     #expect(log?.checks.first?.name == "Alex Doe")
     #expect(log?.csv.hasPrefix("checked_at") == true)
     #expect(DoorID.isLicence(licence) && !DoorID.isLicence("HMC1.abc"))
+}
+
+@Test func theSwitchIsTheVenuesAndAnOldServerReadsAsOff() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{"updateVenue":{"venue":{"idCheckPolicy":\#(policy)}}}}"#) }
+    let rules = try await client(stub).setDoorIDChecks(venueID: "venue", enabled: true)
+    #expect(rules?.enabled == true && rules?.keepsDetails == true)
+    let request = try sent(stub)
+    #expect(request.query.contains("updateVenue"))
+
+    let old = #"{"jurisdiction":"WA","scan":"OPTIONAL","retentionHours":24,"drinkingAge":21,"summary":"Up to you"}"#
+    let decoded = try JSONDecoder().decode(DoorIDPolicy.self, from: Data(old.utf8))
+    #expect(decoded.enabled == false && decoded.keepsDetails == true)
 }

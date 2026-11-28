@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: door ID checks are a venue's choice. `DoorIDPolicy.enabled` (API `Venue.doorIdChecks`, off unless a manager
+  turns it on; show no ID tools when false, as the API refuses checks there) and `keepsDetails` (Utah's log keeps the
+  card's details; everywhere else it keeps only whether the ID passed). `setDoorIDChecks(venueID:enabled:)` flips the
+  switch. A policy from a server without the switch decodes as `enabled: false`.
 - Swift and Kotlin: the general app's (Tonight's) signed-out guest. `signInAsGuest(device:)` (`POST /v1/token/guest`)
   stores a read-only session and answers the demo room (`GuestDemo`: venue ID and the point to report outside every
   venue); `Credential.guest` / `SignInResult.guest` say a session is one. A guest's refused mutation has

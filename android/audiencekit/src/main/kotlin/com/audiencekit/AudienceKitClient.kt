@@ -58,6 +58,10 @@ public data class SignInResult(
     val venueDeviceId: String? = null,
     /** When the token expires, ISO 8601; null while sessions don't expire. */
     val expiresAt: String? = null,
+    /** Whether this is the general app's signed-out guest ([AudienceKitClient.signInAsGuest]), which only reads. */
+    val guest: Boolean = false,
+    /** A guest sign-in's demo room, and where to pretend the guest is when they're at no venue; null otherwise. */
+    val demo: GuestDemo? = null,
 )
 
 /**
@@ -328,6 +332,33 @@ public class AudienceKitClient(
                 ReviewSignInRequest(code = code.trim(), host = configuration.host, device = device),
             ).toByteArray(),
         )
+
+    /**
+     * Signs in as the general app's (Tonight's) shared guest, with no account, and stores the session
+     * (`POST /v1/token/guest`). Only the general app's host takes guests. A guest reads like a member at the venue
+     * they're at and changes nothing: every mutation but `reportLocation` throws an error whose
+     * [AudienceKitException.GraphQL.isSignInRequired] is true, so offer sign-in then. Outside every venue, report
+     * [SignInResult.demo]'s point to show the demo room. Signing in for real replaces the guest session.
+     */
+    public suspend fun signInAsGuest(device: DeviceDescription): SignInResult =
+        exchange(
+            "/v1/token/guest",
+            encodeJson.encodeToString(
+                GuestSignInRequest.serializer(),
+                GuestSignInRequest(host = configuration.host, device = device),
+            ).toByteArray(),
+        )
+
+    /**
+     * What a scanned QR code names and where to open it (`GET /v1/public/codes?url=`). Needs no session. Throws
+     * [AudienceKitException.NotFound] when the text isn't a link to a venue, event or safety poster.
+     */
+    public suspend fun scannedCode(text: String): ScannedCode {
+        val response = perform(APIRequest(path = "/v1/public/codes", queryItems = listOf("url" to text), authenticated = false))
+        if (response.status !in 200..299) throw errorForStatus(response.status)
+
+        return decode(ScannedCode.serializer(), response.text, decodeJson)
+    }
 
     private suspend fun signInWithApple(body: AppleSignInRequest): SignInResult =
         exchange("/v1/token/apple", encodeJson.encodeToString(AppleSignInRequest.serializer(), body).toByteArray())
@@ -835,6 +866,18 @@ public class AudienceKitClient(
         ).closestLocale
 
     /**
+     * Records where the device is and answers the venue it's in, if any (`reportLocation`). The general app's guest may
+     * call it too: outside every venue it reports [GuestDemo]'s point to be in the demo room.
+     */
+    public suspend fun reportLocation(position: Coordinates): WhereYouAre =
+        graphQL(
+            Queries.reportLocation("venue { id name }"),
+            ReportLocationResponse.serializer(),
+            mapOf("position" to position.toGraphQLValue()),
+            "ReportLocation",
+        ).reportLocation
+
+    /**
      * Sets the signed-in user's RSVP to an event in AudienceKit (it isn't sent to Facebook). Returns their answer
      * afterwards: still [RSVPState.ATTENDING] for someone holding a ticket, whatever they said.
      */
@@ -1146,6 +1189,12 @@ internal data class AppleSignInRequest(
     val nonce: String? = null,
     @SerialName("first_name") val firstName: String? = null,
     @SerialName("last_name") val lastName: String? = null,
+    val host: String? = null,
+    val device: DeviceDescription,
+)
+
+@Serializable
+internal data class GuestSignInRequest(
     val host: String? = null,
     val device: DeviceDescription,
 )

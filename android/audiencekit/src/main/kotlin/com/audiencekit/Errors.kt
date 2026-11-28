@@ -61,6 +61,12 @@ public sealed class AudienceKitException(message: String, cause: Throwable? = nu
         AudienceKitException(errors.joinToString("\n") { it.message }) {
         /** The query asks for a field (or fragment type) this audience's schema doesn't have (a module it hasn't installed). */
         public val isUndefinedField: Boolean get() = errors.any { it.code == "undefinedField" || it.code == "undefinedType" }
+
+        /** The API refused the general app's guest something that needs an account (FORBIDDEN, `sign_in_required`). */
+        public val isSignInRequired: Boolean
+            get() = errors.any {
+                it.code == "FORBIDDEN" && (it.extensions?.get("reason") as? JsonPrimitive)?.contentOrNull == "sign_in_required"
+            }
     }
 
     /** The configuration is missing something this call needs, e.g. [AudienceKitConfiguration.host]. */

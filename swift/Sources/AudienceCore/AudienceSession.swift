@@ -378,6 +378,44 @@ public actor AudienceSession {
         return try Self.decode(Branding.self, from: data)
     }
 
+    // MARK: - Guest (the general app)
+
+    /// Signs in as the general app's (Tonight's) shared guest, with no account, and stores the session:
+    /// `POST /v1/token/guest`. Only the general app's ``AudienceKitConfiguration/host`` takes guests; any other
+    /// throws ``AudienceKitError/forbidden``.
+    ///
+    /// A guest reads like a member at the venue they're at (lineup, posts, chat) and changes nothing: every mutation
+    /// but `reportLocation` throws an error whose ``AudienceKitError/isSignInRequired`` is true, so offer sign-in
+    /// then. Outside every venue, report ``GuestSignIn/demo``'s point to show the demo room. Signing in for real
+    /// replaces the guest session.
+    @discardableResult
+    public func signInAsGuest(device: DeviceDescription) async throws -> GuestSignIn {
+        let body = try JSONEncoder().encode(GuestSignInRequest(host: configuration.host, device: device))
+        let (data, response) = try await perform(APIRequest(method: "POST", path: "/v1/token/guest", body: body,
+                                                            authenticated: false))
+        guard (200 ..< 300).contains(response.statusCode) else {
+            throw Self.error(forStatus: response.statusCode, data: data)
+        }
+
+        let credential = try Self.decode(Credential.self, from: data)
+        try store(credential)
+        let reply = try Self.decode(GuestSignInReply.self, from: data)
+        return GuestSignIn(credential: credential, demo: reply.demo)
+    }
+
+    /// What a scanned QR code names and where to open it: `GET /v1/public/codes?url=`. Needs no session. Throws
+    /// ``AudienceKitError/notFound`` when the text isn't a link to a venue, event or safety poster.
+    public func scannedCode(_ text: String) async throws -> ScannedCode {
+        let request = APIRequest(path: "/v1/public/codes", queryItems: [URLQueryItem(name: "url", value: text)],
+                                 authenticated: false)
+        let (data, response) = try await perform(request)
+        guard (200 ..< 300).contains(response.statusCode) else {
+            throw Self.error(forStatus: response.statusCode, data: data)
+        }
+
+        return try Self.decode(ScannedCode.self, from: data)
+    }
+
     // MARK: - Device attestation notice
 
     /// The warning to show on the login screen when this device can't attest, or nil when it can or the audience
@@ -887,6 +925,15 @@ struct SignInRequest: Encodable {
         case device
         case connect
     }
+}
+
+struct GuestSignInRequest: Encodable {
+    var host: String?
+    var device: DeviceDescription
+}
+
+struct GuestSignInReply: Decodable {
+    var demo: GuestDemo?
 }
 
 struct AppleSignInRequest: Encodable {

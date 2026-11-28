@@ -1608,6 +1608,12 @@ type Article implements HasCredits & HasTimestamps {
   pushedAt: ISO8601DateTime @requires(permissions: ["soapbox:read:mine", "soapbox:read:*"])
 
   """
+  Its lines kept as reviews of the venues, events and people it names
+  (featureArticleLink quotes), oldest first. Admins only.
+  """
+  quotes: [Review!] @requires(permissions: ["soapbox:moderate:*"])
+
+  """
   When the audience's admins took it down (removeArticle); null while it stands. Admins only.
   """
   removedAt: ISO8601DateTime @requires(permissions: ["soapbox:read:*"])
@@ -1750,6 +1756,63 @@ enum ArticleKind {
   Sent to the publication by a reader from the apps.
   """
   OP_ED
+}
+
+"""
+An article's page as featureArticleLink reads it, before featuring it: what its
+page says, the audience's venues it names and the article if it was featured
+before. Admins only.
+"""
+type ArticleLinkPreview {
+  """
+  The article, when the audience has featured this link before: featuring it again replaces its venues and quotes.
+  """
+  article: Article
+
+  """
+  Who wrote it, as its page says.
+  """
+  byline: String
+
+  """
+  Why its page couldn't be read, when it couldn't: give its title to feature it.
+  """
+  error: String
+
+  """
+  Its picture, as its page says.
+  """
+  imageUrl: String
+
+  """
+  The audience's venues it names in its text, in the order it names them.
+  """
+  mentionedVenues: [Venue!]!
+
+  """
+  When its site published it.
+  """
+  publishedAt: ISO8601DateTime
+
+  """
+  What its site calls itself (City Weekly).
+  """
+  siteName: String
+
+  """
+  Its blurb, as its page says.
+  """
+  summary: String
+
+  """
+  Its headline, as its page says.
+  """
+  title: String
+
+  """
+  Where it lives: its canonical link, else the one given.
+  """
+  url: String!
 }
 
 """
@@ -3658,6 +3721,18 @@ type AudienceSoapboxView implements IAudienceSoapbox {
   ): Article
 
   """
+  Reads an article's page from any news site, as featureArticleLink would,
+  before featuring it: what it says, the venues it names, and the article if it
+  was featured here before. Nothing is saved. Admins only.
+  """
+  articleLinkPreview(
+    """
+    The article on its site (https).
+    """
+    url: String!
+  ): ArticleLinkPreview @requires(permissions: ["soapbox:moderate:*"])
+
+  """
   Live articles in the audience, pinned first, then newest; 20 unless `first` says.
   """
   articles(
@@ -3758,8 +3833,8 @@ type AudienceSoapboxView implements IAudienceSoapbox {
   """
   publications(
     """
-    Only those covering a locale: its own and those of every locale it's in, so
-    a statewide publication is local to each city below it.
+    Only LGBTQ+ ones (COMMUNITY) covering a locale: its own and those of every
+    locale it's in, so a statewide publication is local to each city below it.
     """
     localeId: ID
 
@@ -3959,6 +4034,12 @@ type AudienceVenuesView implements IAudienceVenues {
     last: Int
 
     """
+    Only venues this locale lists: filed under it or a locale within it, or
+    placed inside its area (Locale.venues). An unknown locale lists none.
+    """
+    localeId: ID
+
+    """
     Leave out hidden venues, order nearest first and fill in each distance.
     """
     near: CoordinatesInput
@@ -3972,6 +4053,11 @@ type AudienceVenuesView implements IAudienceVenues {
     Only venues with this tag.
     """
     tagId: ID
+
+    """
+    True leaves out hidden venues, as the apps' Venues list does. Page with first and after: the order is stable.
+    """
+    visible: Boolean
   ): VenueConnection!
 
   """
@@ -11089,6 +11175,64 @@ type GuestPurchasesClaimPayload {
 }
 
 """
+A venue's guest Wi-Fi network (doc/GUEST_WIFI.md). Anyone may read it once the
+venue shows it (shown): its TV screens put up joinCode as a QR code. Until then
+only its managers, staff and devices do.
+"""
+type GuestWifi {
+  """
+  Whether the network hides its name, so phones must be told to look for it.
+  """
+  hidden: Boolean!
+
+  """
+  The network as a QR code joins it: the WIFI: scheme that iOS and Android
+  cameras read, e.g. "WIFI:T:WPA;S:Hot Mess Guest;P:letmein;;". Draw it as is.
+  """
+  joinCode: String!
+
+  """
+  Its password; null for an open network. Kept encrypted.
+  """
+  password: String
+
+  """
+  How the network is secured.
+  """
+  security: GuestWifiSecurityEnum!
+
+  """
+  Whether the venue shows it: a join QR on its TV screens, and to anyone reading the venue. Off until the venue turns it on.
+  """
+  shown: Boolean!
+
+  """
+  The network's name (SSID).
+  """
+  ssid: String!
+}
+
+"""
+How a venue's guest Wi-Fi network is secured.
+"""
+enum GuestWifiSecurityEnum {
+  """
+  An open network: no password.
+  """
+  NONE
+
+  """
+  WEP: a password.
+  """
+  WEP
+
+  """
+  WPA, WPA2 or WPA3 personal: a password of 8 to 64 characters.
+  """
+  WPA
+}
+
+"""
 An object with a banner: a wide image shown across the top of its page.
 """
 interface HasBanner {
@@ -12268,6 +12412,18 @@ interface IAudienceSoapbox @mixin(extensionKey: "soapbox", field: "soapbox", nul
   ): Article
 
   """
+  Reads an article's page from any news site, as featureArticleLink would,
+  before featuring it: what it says, the venues it names, and the article if it
+  was featured here before. Nothing is saved. Admins only.
+  """
+  articleLinkPreview(
+    """
+    The article on its site (https).
+    """
+    url: String!
+  ): ArticleLinkPreview @requires(permissions: ["soapbox:moderate:*"])
+
+  """
   Live articles in the audience, pinned first, then newest; 20 unless `first` says.
   """
   articles(
@@ -12368,8 +12524,8 @@ interface IAudienceSoapbox @mixin(extensionKey: "soapbox", field: "soapbox", nul
   """
   publications(
     """
-    Only those covering a locale: its own and those of every locale it's in, so
-    a statewide publication is local to each city below it.
+    Only LGBTQ+ ones (COMMUNITY) covering a locale: its own and those of every
+    locale it's in, so a statewide publication is local to each city below it.
     """
     localeId: ID
 
@@ -12509,6 +12665,12 @@ interface IAudienceVenues @mixin(extensionKey: "venues", field: "venues", null: 
     last: Int
 
     """
+    Only venues this locale lists: filed under it or a locale within it, or
+    placed inside its area (Locale.venues). An unknown locale lists none.
+    """
+    localeId: ID
+
+    """
     Leave out hidden venues, order nearest first and fill in each distance.
     """
     near: CoordinatesInput
@@ -12522,6 +12684,11 @@ interface IAudienceVenues @mixin(extensionKey: "venues", field: "venues", null: 
     Only venues with this tag.
     """
     tagId: ID
+
+    """
+    True leaves out hidden venues, as the apps' Venues list does. Page with first and after: the order is stable.
+    """
+    visible: Boolean
   ): VenueConnection!
 
   """
@@ -23754,6 +23921,12 @@ type Publication implements HasTimestamps {
   ): ArticleConnection!
 
   """
+  An LGBTQ+ publication (COMMUNITY), or a general-interest one whose articles
+  show only when the audience picks them (GENERAL).
+  """
+  coverage: PublicationCoverage!
+
+  """
   When it started publishing here.
   """
   createdAt: ISO8601DateTime!
@@ -23899,6 +24072,24 @@ type Publication implements HasTimestamps {
   Its website.
   """
   websiteUrl: String
+}
+
+"""
+Whether a Soapbox publication is an LGBTQ+ publication or a general-interest one
+that runs some LGBTQ+ stories (doc/SOAPBOX.md "General-interest publications").
+"""
+enum PublicationCoverage {
+  """
+  An LGBTQ+ publication (QSaltLake): its articles and feed show, and it is among its locale's publishers.
+  """
+  COMMUNITY
+
+  """
+  A general-interest publication (City Weekly): only articles the audience
+  features (featureArticleLink) or approves from its feed show, in the locales
+  and on the venues, events and people they are about.
+  """
+  GENERAL
 }
 
 """
@@ -24717,6 +24908,13 @@ A written take on a film, a show, an event, a venue or a person (talent or an
 organization), by a member or a publication. There is no rating.
 """
 type Review implements HasCredits {
+  """
+  The news article it is quoted from, when it is a line from one: show it as a
+  quote from the article's publication and open the article (a teaser opens
+  canonicalUrl) to read the rest.
+  """
+  article: Article
+
   """
   Who wrote it.
   """
@@ -29581,6 +29779,13 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   The instance's IVenueFriends mixin. Left out of the schema where its module isn't installed.
   """
   friends: IVenueFriends!
+
+  """
+  Its guest Wi-Fi network, for the join QR on its screens (doc/GUEST_WIFI.md).
+  Anyone sees it once the venue shows it; until then only its managers, staff
+  and devices do. Null without one.
+  """
+  guestWifi: GuestWifi
 
   """
   Whether the venue is hidden.

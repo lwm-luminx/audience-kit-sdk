@@ -11,6 +11,17 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   an event's override, with `inherited` and `effective`; `WindDownChange` sends only changed fields and null to
   inherit. `VenueManagementClient.screenWindDown(venueID:)` answers nil from a server from before wind-downs.
 
+## 0.114.0 (2026-11-28)
+
+- Swift: promotion credit for promoted cards (API `recordAdCreditPurchase`, `Venue.adCredit`, `Person.adCredit`,
+  `bookPromoPlacement(payWith: CREDIT)`, doc/AD_CREDIT.md). `PromotionCreditClient` reads a venue's or person's
+  credit (`PromotionCreditAccount`: balance, the packs its app sells, latest changes), records a pack bought on the
+  App Store or Google Play, and quotes or books a card for a venue or an event, as the venue or (Backstage) as a person
+  on its bill (`PromotionBooking`: quote, balance, `creditPack` to offer when short). `PromotionCreditStore`
+  (StoreKit 2) buys packs as consumables with the owner's ID as `appAccountToken`, finishing each only once the API
+  has recorded it, and resends unfinished ones.
+- The staff schema copies are the API's as of its #1027.
+
 ## 0.113.0 (2026-11-28)
 
 - Swift: `StorePurchasesClient.record(signedTransaction:for:)` sends a StoreKit transaction to the API's

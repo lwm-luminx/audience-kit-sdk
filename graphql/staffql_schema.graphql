@@ -3564,6 +3564,78 @@ enum Endpoint {
 }
 
 """
+Something a venue, audience, person or user may use because it paid for it or
+AudienceKit gave it (doc/ENTITLEMENTS.md). An audience's flow down to its
+venues, people and users.
+"""
+type Entitlement {
+  """
+  Whether it is in force now.
+  """
+  active: Boolean!
+
+  """
+  When it runs out (renews, for a store subscription that auto-renews); null for a comp with no end.
+  """
+  expiresAt: ISO8601DateTime
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  Who holds it.
+  """
+  ownerId: ID!
+
+  """
+  What kind of thing holds it.
+  """
+  ownerKind: EntitlementOwnerKind!
+
+  """
+  The plan: velvet, audience or social_posting.
+  """
+  plan: String!
+
+  """
+  Where it came from: app_store, google_play, stripe or comp.
+  """
+  source: String!
+
+  """
+  Where its subscription stands.
+  """
+  status: VelvetSubscriptionStatus!
+}
+
+"""
+What holds an entitlement (doc/ENTITLEMENTS.md). An audience's flow down to what's in it.
+"""
+enum EntitlementOwnerKind {
+  """
+  An audience (its admins buy for it, in Focus).
+  """
+  AUDIENCE
+
+  """
+  A talent listing (its owner and managers buy for it, in Backstage).
+  """
+  PERSON
+
+  """
+  A signed-in account, for itself.
+  """
+  USER
+
+  """
+  A venue (its owner and managers buy for it, in Velvet).
+  """
+  VENUE
+}
+
+"""
 An item (a podcast episode, a film, an article, a person) linked to what it is
 about (an event, a venue, a series, a person or a locale). Venue.rollUp and the
 like list the links to a record and to everything under it.
@@ -4081,6 +4153,12 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   Whether full listing details are public on the web.
   """
   visibility: ListingVisibility!
+
+  """
+  Its own wind-down on its venue’s screens, over the venue’s default, field by
+  field. Null for anyone who may not manage it, or with no venue.
+  """
+  windDown: WindDownSettings @endpoint(in: [STAFF])
 }
 
 """
@@ -13179,6 +13257,18 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   socialAccounts: [SocialAccount!]! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
 
   """
+  Its automatic post plan in the audience (saveSocialAutopostPlan), if it has one. Its managers only.
+  """
+  socialAutopostPlan: SocialAutopostPlan @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
+  Whether it holds the social_posting entitlement (Backstage’s $5/month
+  subscription), bought for it or held by its audience, which its own managers
+  need to plan automatic posts. Its managers only; false for everyone else.
+  """
+  socialPostingEntitled: Boolean! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
   Posts it sent or scheduled to its social accounts, newest first. Its managers only.
   """
   socialPosts(
@@ -18259,6 +18349,53 @@ type ScreenBackdrop implements HasPhotoFocus {
 }
 
 """
+The wind-down on a venue's screens tonight (ScreenWindDown): the one showing
+now, else the next one, with the text to show. Screens show it full screen in
+place of their loop while `active`, and may count down to `startsAt` otherwise.
+"""
+type ScreenWindDown {
+  """
+  Whether screens show it now.
+  """
+  active: Boolean!
+
+  """
+  When it ends: the end of the night (closing time) or the next event, whichever is first.
+  """
+  endsAt: ISO8601DateTime!
+
+  """
+  The event it closes; null for one staff started with no event.
+  """
+  eventId: ID
+
+  """
+  The big line.
+  """
+  headline: String
+
+  """
+  Short reminders, one per row.
+  """
+  lines: [String!]!
+
+  """
+  Whether staff started it by hand (startWindDown).
+  """
+  manual: Boolean!
+
+  """
+  A paragraph under the headline.
+  """
+  message: String
+
+  """
+  When it starts (or started).
+  """
+  startsAt: ISO8601DateTime!
+}
+
+"""
 The signed-in user's own profile: their public fields and what only they see.
 """
 type SelfUser implements HasTimestamps & HasTribes & IUser {
@@ -18830,6 +18967,95 @@ type SocialAccount {
   facebook, instagram or bluesky.
   """
   provider: String!
+}
+
+"""
+Regular automatic posts for the audience’s, a venue’s or a person’s connected
+social accounts (doc/SOCIAL_AUTOPOSTS.md). Each post is written two days ahead
+as a card with its social post, and waits as a draft for approveSocialPost
+unless its kind is in autoKinds.
+"""
+type SocialAutopostPlan {
+  """
+  The connected social accounts it posts to.
+  """
+  accountIds: [ID!]!
+
+  """
+  Kinds that post at their time without review; the rest wait as drafts.
+  """
+  autoKinds: [String!]!
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  Only content from these locales; empty is all.
+  """
+  localeIds: [ID!]!
+
+  """
+  The audience, venue or person whose accounts post.
+  """
+  ownerId: ID!
+
+  """
+  Its name.
+  """
+  ownerName: String!
+
+  """
+  Audience, Venue or Person.
+  """
+  ownerType: String!
+
+  """
+  Whether it is held: nothing new is written and its queue waits.
+  """
+  paused: Boolean!
+
+  """
+  Its posts still to go out (drafts and scheduled), soonest first.
+  """
+  queue: [SocialPost!]!
+
+  """
+  Whether its cards also show in the apps on their day.
+  """
+  showInApps: Boolean!
+
+  """
+  When it posts each week, and what.
+  """
+  slots: [SocialAutopostSlot!]!
+
+  """
+  The zone its slots are in.
+  """
+  timeZone: String!
+}
+
+"""
+When an automatic post plan posts each week, and what kind of post.
+"""
+type SocialAutopostSlot {
+  """
+  The hour, 0 to 23, in the plan’s time zone.
+  """
+  hour: Int!
+
+  """
+  featured_event, featured_locale, weekend_roundup, food, help, personal_pick,
+  app_feature, platform, builder_note, reshare, or a person’s own my_gig or my_post.
+  """
+  kind: String!
+
+  """
+  The day of the week, 0 (Sunday) to 6.
+  """
+  wday: Int!
 }
 
 """
@@ -19693,6 +19919,22 @@ type StaffMutation {
   ): VenueBillingPortalPayload @requires(permissions: ["venues:read:mine"])
 
   """
+  Records a subscription bought or restored in an app with StoreKit
+  (doc/ENTITLEMENTS.md): the transaction's JWS (Transaction.jwsRepresentation),
+  bought with the owner's ID as its appAccountToken. The API checks Apple's
+  signature and that the product is sold for that kind of owner (an audience
+  plan in Focus, social posting in Backstage, Velvet in Velvet), then answers
+  the entitlement it grants. An audience is bought for by its admins, a person
+  by those who manage the listing, a venue by its owner and managers, a user by themselves.
+  """
+  recordStorePurchase(
+    """
+    Parameters for StorePurchaseRecord
+    """
+    input: StorePurchaseRecordInput!
+  ): StorePurchaseRecordPayload @requires(permissions: ["users:write:self", "people:write:mine", "people:write:my_troupes", "venues:read:mine"])
+
+  """
   Records a Velvet subscription bought or restored in the app: StoreKit's signed
   transaction (Transaction.jwsRepresentation) on iOS, Play Billing's purchase
   token on Android. The purchase must have been made with the venue's ID as its
@@ -19739,6 +19981,18 @@ type StaffMutation {
     """
     input: ShowNightPlanSetInput!
   ): ShowNightPlanSetPayload @requires(permissions: ["people:write:mine", "people:write:my_troupes"])
+
+  """
+  Lists the venue in the general consumer app (for venues with no audience app
+  of their own: its chat, Need help and resources), or takes it out. Its owner,
+  managers with an admin grant on it and its audience's admins.
+  """
+  setVenueGeneralAppListing(
+    """
+    Parameters for VenueGeneralAppListingSet
+    """
+    input: VenueGeneralAppListingSetInput!
+  ): VenueGeneralAppListingSetPayload @requires(permissions: ["venues:read:mine"])
 
   """
   Starts a venue's Velvet subscription on the web: open checkoutUrl in a browser
@@ -19905,6 +20159,46 @@ type StageZone implements Node {
   Its venue.
   """
   venue: Venue!
+}
+
+"""
+Autogenerated input type of StorePurchaseRecord
+"""
+input StorePurchaseRecordInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  Who it was bought for.
+  """
+  ownerId: ID!
+
+  """
+  What kind of thing it was bought for.
+  """
+  ownerKind: EntitlementOwnerKind!
+
+  """
+  App Store: the transaction's JWS.
+  """
+  signedTransaction: String!
+}
+
+"""
+Autogenerated return type of StorePurchaseRecord.
+"""
+type StorePurchaseRecordPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The entitlement, after the purchase.
+  """
+  entitlement: Entitlement!
 }
 
 """
@@ -21638,6 +21932,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   listed: Boolean!
 
   """
+  Whether the general consumer app (for venues with no audience app of their
+  own) lists it. Switch it with setVenueGeneralAppListing.
+  """
+  listedInGeneralApp: Boolean! @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
   This audience's link to it, when linked: null for its own venues.
   """
   listing: VenueListing @endpoint(in: [STAFF])
@@ -21876,6 +22176,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   screenBackdrops: [ScreenBackdrop!]!
 
   """
+  The wind-down on its screens tonight: the one showing now, else the next one;
+  null when none is due. Its managers and devices only.
+  """
+  screenWindDown: ScreenWindDown @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
   Its slideshows for its screens, the default poster list first. Its managers and devices only.
   """
   slideshows: [VenueSlideshow!]! @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
@@ -21954,6 +22260,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   Whether full listing details are public on the web.
   """
   visibility: ListingVisibility!
+
+  """
+  Its default wind-down: the closing text its screens show at the end of an
+  event, unless the event sets its own (Event.windDown).
+  """
+  windDown: WindDownSettings @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
 }
 
 """
@@ -22473,6 +22785,41 @@ type VenueFriendsView implements IVenueFriends {
     """
     last: Int
   ): FriendConnection!
+}
+
+"""
+Autogenerated input type of VenueGeneralAppListingSet
+"""
+input VenueGeneralAppListingSetInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  true lists it; false takes it out.
+  """
+  listed: Boolean!
+
+  """
+  The venue identifier.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of VenueGeneralAppListingSet.
+"""
+type VenueGeneralAppListingSetPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The venue, after the change.
+  """
+  venue: Venue!
 }
 
 """
@@ -24092,4 +24439,87 @@ type WatchPartyShowing {
   The party's event series' occurrence on the day it airs; null when it has none.
   """
   event: Event
+}
+
+"""
+The wind-down text and timing a venue (its default) or one event set for its
+screens at the end of an event (doc/WIND_DOWN.md). Each field is null where it
+inherits: an event from its venue, a venue from the built-in defaults;
+`effective` says what shows.
+"""
+type WindDownSettings {
+  """
+  Each field as it shows, with inherited ones filled in.
+  """
+  effective: WindDownText!
+
+  """
+  The event it is for; null for the venue's default.
+  """
+  eventId: ID
+
+  """
+  The big line, e.g. Thanks for coming out.
+  """
+  headline: String
+
+  """
+  What each field shows when left null: the venue’s for an event, the built-in defaults for a venue.
+  """
+  inherited: WindDownText!
+
+  """
+  Short reminders, one per row (Last call, Take your belongings).
+  """
+  lines: [String!]
+
+  """
+  A paragraph under the headline.
+  """
+  message: String
+
+  """
+  How long before an event ends it starts.
+  """
+  minutesBeforeEnd: Int
+
+  """
+  True turns the automatic wind-down off.
+  """
+  off: Boolean
+
+  """
+  The venue.
+  """
+  venueId: ID!
+}
+
+"""
+Wind-down text and timing with every field filled in (WindDownSettings.effective and .inherited).
+"""
+type WindDownText {
+  """
+  The big line.
+  """
+  headline: String
+
+  """
+  Short reminders, one per row.
+  """
+  lines: [String!]!
+
+  """
+  A paragraph under the headline.
+  """
+  message: String
+
+  """
+  How long before an event ends it starts.
+  """
+  minutesBeforeEnd: Int!
+
+  """
+  Whether the automatic wind-down is off.
+  """
+  off: Boolean!
 }

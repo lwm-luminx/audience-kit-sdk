@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: link Instagram for posting without a Facebook Page. `InstagramOAuth(publish: true)` /
+  `InstagramSignIn.signIn(publish: true)` asks Instagram to publish too, and
+  `SocialAccountsClient.linkInstagram(_:ticket:verifier:)` hands the ticket to `connectSocialInstagram`.
+  `LinkedSocialAccounts.instagramHint` now points to Link Instagram.
 - Swift and Kotlin: the general app's (Tonight's) signed-out guest. `signInAsGuest(device:)` (`POST /v1/token/guest`)
   stores a read-only session and answers the demo room (`GuestDemo`: venue ID and the point to report outside every
   venue); `Credential.guest` / `SignInResult.guest` say a session is one. A guest's refused mutation has

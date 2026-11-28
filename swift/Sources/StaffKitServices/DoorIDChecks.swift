@@ -25,15 +25,19 @@ public struct DoorIDPolicy: Decodable, Sendable, Hashable {
     public let noticeText: String?
     /// Whether the state treats a valid scan relied on in good faith as a defence (the results log is the proof).
     public let defense: Bool
+    /// Whether the venue may keep each guest's age for the visit (`Venue.doorIdKeepsAge`; Arizona, A.R.S. 4-241(I)(2)).
+    public let ageOptIn: Bool
+    /// Whether the log keeps each guest's age (Utah by law, or where the venue turned the Arizona switch on).
+    public let keepsAge: Bool
 
     public var needsConsent: Bool { notice == "CONSENT" }
     public var needsSign: Bool { notice == "SIGN" }
     public var scansEveryone: Bool { scan == "EVERYONE" }
-    static let fields = "jurisdiction scan retentionHours drinkingAge visualCheck citation summary enabled keepsDetails notice noticeText defense"
+    static let fields = "jurisdiction scan retentionHours drinkingAge visualCheck citation summary enabled keepsDetails notice noticeText defense ageOptIn keepsAge"
 
     enum CodingKeys: String, CodingKey {
         case jurisdiction, scan, retentionHours, drinkingAge, visualCheck, citation, summary, enabled, keepsDetails
-        case notice, noticeText, defense
+        case notice, noticeText, defense, ageOptIn, keepsAge
     }
 
     public init(from decoder: any Decoder) throws {
@@ -51,6 +55,8 @@ public struct DoorIDPolicy: Decodable, Sendable, Hashable {
         notice = try c.decodeIfPresent(String.self, forKey: .notice) ?? "NONE"
         noticeText = try c.decodeIfPresent(String.self, forKey: .noticeText)
         defense = try c.decodeIfPresent(Bool.self, forKey: .defense) ?? false
+        ageOptIn = try c.decodeIfPresent(Bool.self, forKey: .ageOptIn) ?? false
+        keepsAge = try c.decodeIfPresent(Bool.self, forKey: .keepsAge) ?? keepsDetails
     }
 }
 
@@ -194,13 +200,24 @@ extension VenueManagementClient {
     /// Turns the venue's door ID checks on or off (`updateVenue` `doorIdChecks`; its managers). Answers the venue's ID
     /// rules as they now stand, `enabled` included.
     public func setDoorIDChecks(venueID: String, enabled: Bool) async throws -> DoorIDPolicy? {
+        try await updateDoorID(venueID: venueID, ["doorIdChecks": .bool(enabled)])
+    }
+
+    /// Turns keeping each guest's age for the visit on or off (`Venue.doorIdKeepsAge`). Only where the policy's
+    /// `ageOptIn` is true (Arizona) does it change what the log keeps. Returns the venue's rules as they now stand.
+    @discardableResult
+    public func setDoorIDKeepsAge(venueID: String, keep: Bool) async throws -> DoorIDPolicy? {
+        try await updateDoorID(venueID: venueID, ["doorIdKeepsAge": .bool(keep)])
+    }
+
+    private func updateDoorID(venueID: String, _ venue: [String: GraphQLValue]) async throws -> DoorIDPolicy? {
         struct Response: Decodable, Sendable {
             struct Venue: Decodable, Sendable { let idCheckPolicy: DoorIDPolicy? }
             struct Payload: Decodable, Sendable { let venue: Venue }
             let updateVenue: Payload
         }
         let variables: [String: GraphQLValue] = ["input": .object(["id": .string(venueID),
-                                                                   "venue": .object(["doorIdChecks": .bool(enabled)])])]
+                                                                   "venue": .object(venue)])]
         return try await session.graphQL("mutation DoorIDChecksSet($input: VenueUpdateInput!) { updateVenue(input: $input) { venue { idCheckPolicy { \(DoorIDPolicy.fields) } } } }",
             variables: variables, as: Response.self).updateVenue.venue.idCheckPolicy
     }

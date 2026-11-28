@@ -84,3 +84,15 @@ private let check = #"{"id":"c1","entry":"SCAN","documentKind":"DRIVERS_LICENSE"
     let ga = try JSONDecoder().decode(DoorIDPolicy.self, from: Data(georgia.utf8))
     #expect(ga.needsConsent && !ga.needsSign && ga.noticeText == "Ask the guest before scanning their ID.")
 }
+
+@Test func anArizonaVenueCanKeepEachGuestsAge() async throws {
+    let arizona = #"{"jurisdiction":"AZ","scan":"OPTIONAL","retentionHours":24,"drinkingAge":21,"summary":"Keeps age","enabled":true,"keepsDetails":false,"notice":"NONE","defense":true,"ageOptIn":true,"keepsAge":true}"#
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{"updateVenue":{"venue":{"idCheckPolicy":\#(arizona)}}}}"#) }
+    let rules = try await client(stub).setDoorIDKeepsAge(venueID: "venue", keep: true)
+    #expect(rules?.ageOptIn == true && rules?.keepsAge == true && rules?.keepsDetails == false)
+    #expect(try sent(stub).query.contains("updateVenue"))
+
+    let washington = #"{"jurisdiction":"WA","scan":"OPTIONAL","retentionHours":24,"drinkingAge":21,"summary":"Up to you","keepsDetails":false}"#
+    let wa = try JSONDecoder().decode(DoorIDPolicy.self, from: Data(washington.utf8))
+    #expect(!wa.ageOptIn && !wa.keepsAge)
+}

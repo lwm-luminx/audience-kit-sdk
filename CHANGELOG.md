@@ -3,6 +3,14 @@
 One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/CHANGELOG.md](swift/CHANGELOG.md)
 (through 0.23.0) and [android/CHANGELOG.md](android/CHANGELOG.md) (through 0.19.0).
 
+## Unreleased
+
+- Swift: end-of-event wind-downs on venue screens (API `screenWindDown`, `windDown`, `saveWindDown`,
+  `startWindDown`, `stopWindDown`). `ScreenWindDown` is tonight's closing screen (headline, message, reminder lines,
+  `startsAt`/`endsAt`, `showing(at:)` so a screen switches over by itself); `WindDownSettings` a venue's default or
+  an event's override, with `inherited` and `effective`; `WindDownChange` sends only changed fields and null to
+  inherit. `VenueManagementClient.screenWindDown(venueID:)` answers nil from a server from before wind-downs.
+
 ## 0.111.0 (2026-11-28)
 
 - Swift: `StorePurchasesClient.record(signedTransaction:for:)` sends a StoreKit transaction to the API's

@@ -2,7 +2,6 @@
 
 The `audience-kit` npm package keeps its own version, separate from the Swift and Kotlin SDKs' `VERSION`.
 
-
 ## Unreleased
 
 - `Website.WebsiteClient.audienceStats(subdomain)`: an audience's public headline numbers

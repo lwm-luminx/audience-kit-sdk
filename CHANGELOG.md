@@ -11,7 +11,7 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   an event's override, with `inherited` and `effective`; `WindDownChange` sends only changed fields and null to
   inherit. `VenueManagementClient.screenWindDown(venueID:)` answers nil from a server from before wind-downs.
 
-## 0.111.0 (2026-11-28)
+## 0.113.0 (2026-11-28)
 
 - Swift: `StorePurchasesClient.record(signedTransaction:for:)` sends a StoreKit transaction to the API's
   `recordStorePurchase` for an audience, venue, person or user, and answers the `StoreEntitlement` it grants. One
@@ -22,6 +22,16 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 - Swift: `SocialAutopostsClient` for a performer's automatic posts in Backstage: whether they hold the social posting
   entitlement, their plan of `my_gig` and `my_post` slots, saving, running and deleting it, and approving or skipping
   its drafts.
+
+## 0.112.0 (2026-11-28)
+
+- Swift (StaffKitServices): a venue's guest Wi-Fi (`VenueGuestWifi`, the API's `Venue.guestWifi`): its network name,
+  password, security (WPA, WEP or open), whether it's hidden, whether the venue shows it, and `joinCode`, the `WIFI:`
+  code a phone camera joins it from, built by the API. `VenueManagementClient.guestWifi(venueID:)`,
+  `setGuestWifi(venueID:ssid:password:security:hidden:shown:)` (a nil password keeps the one it has),
+  `showGuestWifi(venueID:_:)` and `removeGuestWifi(venueID:)`. `VenueGuestWifi.joinCode(ssid:password:security:hidden:)`
+  builds the same code for a preview, and `VenueGuestWifi.problem(ssid:password:security:)` checks a network against
+  the API's rules. `graphql/` schemas refreshed from the API's next.
 
 ## Node 0.5.1 (2026-11-27)
 

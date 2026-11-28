@@ -10,6 +10,19 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   `startsAt`/`endsAt`, `showing(at:)` so a screen switches over by itself); `WindDownSettings` a venue's default or
   an event's override, with `inherited` and `effective`; `WindDownChange` sends only changed fields and null to
   inherit. `VenueManagementClient.screenWindDown(venueID:)` answers nil from a server from before wind-downs.
+
+## 0.113.0 (2026-11-28)
+
+- Swift: `StorePurchasesClient.record(signedTransaction:for:)` sends a StoreKit transaction to the API's
+  `recordStorePurchase` for an audience, venue, person or user, and answers the `StoreEntitlement` it grants. One
+  path for Backstage's social posting, Focus's audience plan and Velvet.
+- Swift: `SubscriptionStore` (StoreKit 2, Apple platforms): loads products, buys with the owner's ID as
+  `appAccountToken`, listens to `Transaction.updates`, restores, and finishes a transaction only once the API has
+  recorded it.
+- Swift: `SocialAutopostsClient` for a performer's automatic posts in Backstage: whether they hold the social posting
+  entitlement, their plan of `my_gig` and `my_post` slots, saving, running and deleting it, and approving or skipping
+  its drafts.
+
 ## 0.112.0 (2026-11-28)
 
 - Swift (StaffKitServices): a venue's guest Wi-Fi (`VenueGuestWifi`, the API's `Venue.guestWifi`): its network name,

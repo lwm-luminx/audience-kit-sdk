@@ -229,6 +229,32 @@ export interface VenueSafety {
   safetyStaffOnShift: boolean;
 }
 
+/** One country's row in an audience's public numbers. `events` and `talent` are newer fields an older API leaves out. */
+export interface AudienceCountryStats {
+  /** ISO 3166 code, e.g. `US`. */
+  code: string;
+  /** The time zone database's name for it, e.g. "Britain (UK)". */
+  name: string;
+  places: number;
+  venues: number;
+  events?: number;
+  talent?: number;
+}
+
+/**
+ * An audience's public headline numbers (`GET /v1/public/audiences/:subdomain/stats`): its cities (`places`), venues,
+ * events ahead and talent, in all and by country, as of `as_of`.
+ */
+export interface AudienceStats {
+  audience: string;
+  places: number;
+  venues: number;
+  events?: number;
+  talent?: number;
+  countries: AudienceCountryStats[];
+  as_of: string;
+}
+
 /** The ways an audience lets people sign in, and what to say before each one that has a warning. */
 export interface SignInMethods {
   methods: string[];

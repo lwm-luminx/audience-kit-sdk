@@ -20,6 +20,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   an event's override, with `inherited` and `effective`; `WindDownChange` sends only changed fields and null to
   inherit. `VenueManagementClient.screenWindDown(venueID:)` answers nil from a server from before wind-downs.
 
+## Node 0.5.2 (2026-11-28)
+
+- Node only: `Website.WebsiteClient.audienceStats(subdomain)` reads an audience's public headline numbers
+  (`GET /v1/public/audiences/:subdomain/stats`, no sign-in) as `Website.AudienceStats`, for hotmess.social's live
+  venues board.
+
 ## 0.114.0 (2026-11-28)
 
 - Swift: promotion credit for promoted cards (API `recordAdCreditPurchase`, `Venue.adCredit`, `Person.adCredit`,

@@ -3,6 +3,16 @@
 One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/CHANGELOG.md](swift/CHANGELOG.md)
 (through 0.23.0) and [android/CHANGELOG.md](android/CHANGELOG.md) (through 0.19.0).
 
+## 0.111.0 (2026-11-28)
+
+- Swift (StaffKitServices): a venue's guest Wi-Fi (`VenueGuestWifi`, the API's `Venue.guestWifi`): its network name,
+  password, security (WPA, WEP or open), whether it's hidden, whether the venue shows it, and `joinCode`, the `WIFI:`
+  code a phone camera joins it from, built by the API. `VenueManagementClient.guestWifi(venueID:)`,
+  `setGuestWifi(venueID:ssid:password:security:hidden:shown:)` (a nil password keeps the one it has),
+  `showGuestWifi(venueID:_:)` and `removeGuestWifi(venueID:)`. `VenueGuestWifi.joinCode(ssid:password:security:hidden:)`
+  builds the same code for a preview, and `VenueGuestWifi.problem(ssid:password:security:)` checks a network against
+  the API's rules. `graphql/` schemas refreshed from the API's next.
+
 ## Node 0.5.1 (2026-11-27)
 
 - Node only: the website's person page (`Website.Queries.personPage`, `Website.Person`) reads a person's `description`,

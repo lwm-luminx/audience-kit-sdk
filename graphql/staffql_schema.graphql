@@ -1097,6 +1097,12 @@ type Article implements HasCredits & HasTimestamps {
   pushedAt: ISO8601DateTime @requires(permissions: ["soapbox:read:mine", "soapbox:read:*"])
 
   """
+  Its lines kept as reviews of the venues, events and people it names
+  (featureArticleLink quotes), oldest first. Admins only.
+  """
+  quotes: [Review!] @requires(permissions: ["soapbox:moderate:*"])
+
+  """
   When the audience's admins took it down (removeArticle); null while it stands. Admins only.
   """
   removedAt: ISO8601DateTime @requires(permissions: ["soapbox:read:*"])
@@ -5878,6 +5884,94 @@ type GooglePlace {
   Its website, as Google lists it.
   """
   website: String
+}
+
+"""
+A venue's guest Wi-Fi network (doc/GUEST_WIFI.md). Anyone may read it once the
+venue shows it (shown): its TV screens put up joinCode as a QR code. Until then
+only its managers, staff and devices do.
+"""
+type GuestWifi {
+  """
+  Whether the network hides its name, so phones must be told to look for it.
+  """
+  hidden: Boolean!
+
+  """
+  The network as a QR code joins it: the WIFI: scheme that iOS and Android
+  cameras read, e.g. "WIFI:T:WPA;S:Hot Mess Guest;P:letmein;;". Draw it as is.
+  """
+  joinCode: String!
+
+  """
+  Its password; null for an open network. Kept encrypted.
+  """
+  password: String
+
+  """
+  How the network is secured.
+  """
+  security: GuestWifiSecurityEnum!
+
+  """
+  Whether the venue shows it: a join QR on its TV screens, and to anyone reading the venue. Off until the venue turns it on.
+  """
+  shown: Boolean!
+
+  """
+  The network's name (SSID).
+  """
+  ssid: String!
+}
+
+"""
+A venue's guest Wi-Fi network (Venue.guestWifi). An empty ssid removes it. Fields left out are not changed.
+"""
+input GuestWifiInput {
+  """
+  Whether the network hides its name.
+  """
+  hidden: Boolean
+
+  """
+  Its password: 8 to 64 characters for WPA. Left out keeps the one it has; an open network (security NONE) drops it.
+  """
+  password: String
+
+  """
+  How it is secured. Defaults to WPA.
+  """
+  security: GuestWifiSecurityEnum
+
+  """
+  Whether to show it: a join QR on its TV screens, and to anyone reading the venue.
+  """
+  shown: Boolean
+
+  """
+  The network's name (SSID), at most 32 bytes.
+  """
+  ssid: String
+}
+
+"""
+How a venue's guest Wi-Fi network is secured.
+"""
+enum GuestWifiSecurityEnum {
+  """
+  An open network: no password.
+  """
+  NONE
+
+  """
+  WEP: a password.
+  """
+  WEP
+
+  """
+  WPA, WPA2 or WPA3 personal: a password of 8 to 64 characters.
+  """
+  WPA
 }
 
 """
@@ -12900,6 +12994,11 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   chat: IPersonChat!
 
   """
+  Their bio, or what an organization does, in their own words. Null when they have none.
+  """
+  description: String
+
+  """
   Where their Donate button goes: their first link out to their own donation
   page that the audience offers, or null for none. Never pushed.
   """
@@ -12992,6 +13091,18 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   Display ordering value.
   """
   order: Int!
+
+  """
+  The member this person is (setPersonOwner, or their accepted Backstage owner
+  invite): they manage it and connect its social accounts with their own
+  sign-in. Null when unlinked.
+  """
+  owner: User @requires(permissions: ["people:read:mine", "people:admin:*"]) @endpoint(in: [STAFF])
+
+  """
+  When it was linked to its owner.
+  """
+  ownerSince: ISO8601DateTime @requires(permissions: ["people:read:mine", "people:admin:*"]) @endpoint(in: [STAFF])
 
   """
   Who is in it and as what (PersonaMember), for its managers: invites and active members.
@@ -13504,6 +13615,12 @@ input PersonInput {
   image uploaded as a data: URI. An empty string goes back to the Page's.
   """
   coverPhoto: String
+
+  """
+  Their bio, or what an organization does, in their own words, for their page in
+  the apps and on the web. An empty string removes it.
+  """
+  description: String
 
   """
   Featured in every locale.
@@ -15380,6 +15497,12 @@ type Publication implements HasTimestamps {
   ): ArticleConnection!
 
   """
+  An LGBTQ+ publication (COMMUNITY), or a general-interest one whose articles
+  show only when the audience picks them (GENERAL).
+  """
+  coverage: PublicationCoverage!
+
+  """
   When it started publishing here.
   """
   createdAt: ISO8601DateTime!
@@ -15525,6 +15648,24 @@ type Publication implements HasTimestamps {
   Its website.
   """
   websiteUrl: String
+}
+
+"""
+Whether a Soapbox publication is an LGBTQ+ publication or a general-interest one
+that runs some LGBTQ+ stories (doc/SOAPBOX.md "General-interest publications").
+"""
+enum PublicationCoverage {
+  """
+  An LGBTQ+ publication (QSaltLake): its articles and feed show, and it is among its locale's publishers.
+  """
+  COMMUNITY
+
+  """
+  A general-interest publication (City Weekly): only articles the audience
+  features (featureArticleLink) or approves from its feed show, in the locales
+  and on the venues, events and people they are about.
+  """
+  GENERAL
 }
 
 """
@@ -16130,6 +16271,13 @@ type Review implements HasCredits {
   Every credit on it, shown or not, for its admins.
   """
   allCredits: [Credit!]! @requires(permissions: ["audience:write:*"]) @endpoint(in: [STAFF])
+
+  """
+  The news article it is quoted from, when it is a line from one: show it as a
+  quote from the article's publication and open the article (a teaser opens
+  canonicalUrl) to read the rest.
+  """
+  article: Article
 
   """
   Who wrote it.
@@ -18623,6 +18771,12 @@ The token is never returned.
 """
 type SocialAccount {
   """
+  Whether its posts are posted by hand, by Claude’s routine in a signed-in
+  browser, instead of sent to the network (a personal Facebook profile).
+  """
+  byHand: Boolean!
+
+  """
   Whether a token that may post as it is connected.
   """
   connected: Boolean!
@@ -18819,7 +18973,8 @@ type SocialPost {
   scheduledAt: ISO8601DateTime
 
   """
-  scheduled, publishing, published, partial (some accounts refused), failed or canceled.
+  draft (waiting for approveSocialPost), scheduled, publishing, published,
+  partial (some accounts refused), failed or canceled.
   """
   status: String!
 
@@ -18869,7 +19024,7 @@ type SocialPostDelivery {
   remoteUrl: String
 
   """
-  pending, published or failed.
+  pending, waiting (due, for its hand post), published or failed.
   """
   status: String!
 }
@@ -19600,8 +19755,8 @@ type StaffMutation {
 
   """
   Changes one of the audience's people. Listing managers change only their own
-  name, website, photo and social links, and those of troupes they are in, all
-  but the troupe's tip links.
+  name, description, website, photo and social links, and those of troupes they
+  are in, all but the troupe's tip links.
   """
   updatePerson(
     """
@@ -21431,6 +21586,13 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   friends: IVenueFriends!
 
   """
+  Its guest Wi-Fi network, for the join QR on its screens (doc/GUEST_WIFI.md).
+  Anyone sees it once the venue shows it; until then only its managers, staff
+  and devices do. Null without one.
+  """
+  guestWifi: GuestWifi
+
+  """
   Whether the venue is hidden.
   """
   hidden: Boolean!
@@ -22397,6 +22559,11 @@ input VenueInput {
   coordinates come from Google when the server has a Google API key.
   """
   googlePlaceId: String
+
+  """
+  Its guest Wi-Fi network, for the join QR on its screens (Venue.guestWifi).
+  """
+  guestWifi: GuestWifiInput
 
   """
   Hidden venues are left out of the apps.

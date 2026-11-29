@@ -76,3 +76,72 @@ extension AudienceSession {
                                  as: ReviewsResponse.self, document: Queries.reviews(of: topic)).reviews
     }
 }
+
+/// One card under a page's "Reviews": a member's review, or the lines an article says about the page together with
+/// that article, so a quote and the piece it's from show as one card, not a review here and the article again under
+/// "In the news".
+public struct ReviewCard: Sendable, Hashable, Identifiable {
+    /// The review, or every line quoted from ``article`` about this page, in the order they came (newest first).
+    public let reviews: [Review]
+    /// The article the lines are quoted from; nil for a member's review.
+    public let article: Article?
+
+    public init(reviews: [Review], article: Article? = nil) {
+        self.reviews = reviews
+        self.article = article
+    }
+
+    /// The article's id for a quote card, else the review's.
+    public var id: String { article.map { "article-\($0.id)" } ?? reviews.first?.id ?? "" }
+
+    /// Whether it's quoted from an article.
+    public var isQuote: Bool { article != nil }
+}
+
+/// What's been written about a venue, event or person: "Reviews" as cards, with each article's quotes on one card with
+/// the article, and "In the news", the articles about it that nothing on a review card already shows.
+public struct Coverage: Sendable, Hashable {
+    public let reviews: [ReviewCard]
+    public let news: [Article]
+
+    public init(reviews: [ReviewCard] = [], news: [Article] = []) {
+        self.reviews = reviews
+        self.news = news
+    }
+
+    public var isEmpty: Bool { reviews.isEmpty && news.isEmpty }
+
+    /// Puts each article's quotes on one card with the article, where the first of them falls among the reviews, and
+    /// leaves that article out of the news. Order is kept otherwise.
+    public static func merge(reviews: [Review], articles: [Article], newsLimit: Int? = nil) -> Coverage {
+        var cards: [ReviewCard] = []
+        var quoteIndex: [String: Int] = [:]
+        for review in reviews {
+            guard let article = review.article else {
+                cards.append(ReviewCard(reviews: [review]))
+                continue
+            }
+            if let index = quoteIndex[article.id] {
+                cards[index] = ReviewCard(reviews: cards[index].reviews + [review], article: cards[index].article)
+            } else {
+                quoteIndex[article.id] = cards.count
+                // The page's own copy of the article when it has one: it's the fuller, newer read.
+                cards.append(ReviewCard(reviews: [review], article: articles.first { $0.id == article.id } ?? article))
+            }
+        }
+        let news = articles.filter { quoteIndex[$0.id] == nil }
+        return Coverage(reviews: cards, news: newsLimit.map { Array(news.prefix($0)) } ?? news)
+    }
+}
+
+extension AudienceSession {
+    /// A venue's, event's or person's "Reviews" and "In the news" together (``Coverage/merge(reviews:articles:newsLimit:)``):
+    /// an article it's quoted in is one card with the quote, and isn't repeated in the news. `newsLimit` caps the news
+    /// after quoted articles are taken out. Either half is empty when it can't load, or the audience's API doesn't have it.
+    public func coverage(of topic: ArticleTopic, newsLimit: Int = 3) async -> Coverage {
+        let reviews = (try? await reviews(of: topic)) ?? []
+        let quoted = Set(reviews.compactMap(\.article?.id)).count
+        let articles = (try? await articles(about: topic, first: newsLimit + quoted)) ?? []
+        return Coverage.merge(reviews: reviews, articles: articles, newsLimit: newsLimit)
+    }
+}

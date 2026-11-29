@@ -315,4 +315,54 @@ class SoapboxTest {
         assertEquals(emptyList(), soapboxClient(stub).reviews(ArticleTopic.Venue("v-1")))
         assertEquals("query Reviews { id }", stub.requests.last().document())
     }
+
+    private fun article(id: String, title: String = "A piece") =
+        Article(id = id, title = title, publication = PublicationSummary(id = "pub-1", name = "City Weekly"))
+
+    @Test
+    fun aQuoteAndItsArticleAreOneCard() {
+        val guide = article("a-guide", "Salt Lake's gay bars")
+        val reviews = listOf(
+            Review("r-1", "The oldest gay bar in Utah.", article = guide),
+            Review("r-2", "Great patio."),
+            Review("r-3", "Drag on Sundays.", article = guide),
+        )
+        val articles = listOf(article("a-pride"), article("a-guide", "Salt Lake's gay bars (updated)"), article("a-x"))
+
+        val coverage = Coverage.merge(reviews, articles, newsLimit = 1)
+
+        assertEquals(listOf("article-a-guide", "r-2"), coverage.reviews.map { it.id })
+        assertTrue(coverage.reviews[0].isQuote)
+        assertEquals(listOf("r-1", "r-3"), coverage.reviews[0].reviews.map { it.id })
+        assertEquals("Salt Lake's gay bars (updated)", coverage.reviews[0].article?.title)
+        assertFalse(coverage.reviews[1].isQuote)
+        assertEquals(listOf("a-pride"), coverage.news.map { it.id })
+    }
+
+    @Test
+    fun aQuoteFromAnArticleNotInTheNewsStillCarriesIt() {
+        val coverage = Coverage.merge(listOf(Review("r-1", "Cozy.", article = article("a-old"))), emptyList())
+        assertEquals("a-old", coverage.reviews.single().article?.id)
+        assertTrue(coverage.news.isEmpty())
+        assertFalse(coverage.isEmpty)
+        assertTrue(Coverage.merge(emptyList(), emptyList()).isEmpty)
+    }
+
+    @Test
+    fun aVenuesCoverageAsksForEnoughNewsToFillAfterQuotes() = runTest {
+        val reviews = """{"venues":{"venue":{"reviews":[{"id":"r-1","body":"The oldest gay bar in Utah.",""" +
+            """"publishedAt":null,"article":$ARTICLE_JSON}]}}}"""
+        val news = """{"venues":{"venue":{"articles":{"list":{"nodes":[$ARTICLE_JSON]}}}}}"""
+        val stub = StubTransport { request ->
+            StubTransport.json(200, """{"data":${if (request.operation() == "Reviews") reviews else news}}""")
+        }
+
+        val coverage = soapboxClient(stub).coverage(ArticleTopic.Venue("v-1"))
+
+        assertEquals(1, coverage.reviews.size)
+        assertEquals(listOf("The oldest gay bar in Utah."), coverage.reviews.single().reviews.map { it.body })
+        assertTrue(coverage.news.isEmpty())
+        assertEquals(listOf("Reviews", "ArticlesAbout"), stub.requests.map { it.operation() })
+        assertEquals(4, stub.requests.last().variable("first")!!.jsonPrimitive.content.toInt())
+    }
 }

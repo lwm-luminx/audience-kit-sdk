@@ -8,6 +8,9 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 - Swift and Kotlin: `localPublications` asks the API for the publications covering a locale (`publications(localeId:)`)
   instead of keeping only those whose own locale matches, so a statewide publication (The Utah Review) is among each
   city's local publishers, not only its state's.
+- Swift and Kotlin: a review quoted from an article and the article are one card. `coverage(of:)` / `coverage(topic)`
+  loads a venue's, event's or person's reviews and news together; `Coverage.merge` puts each article's quotes on one
+  `ReviewCard` with the article and leaves that article out of `news`, which is still filled to `newsLimit`.
 - Swift and Kotlin: community terms for apps that chat. `termsAccepted()` reads `me.termsAcceptedAt`, `acceptTerms()`
   runs `acceptTerms`, `isTermsRequired` spots the server's `terms_not_accepted` refusal, and `CommunityTermsCopy` holds
   the same words on both platforms. Tonight asks before the first message.

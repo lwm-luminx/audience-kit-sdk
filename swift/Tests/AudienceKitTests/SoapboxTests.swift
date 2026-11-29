@@ -301,3 +301,53 @@ private func withoutSoapbox(_ request: RecordedRequest) -> StubResponse {
     #expect(try await soapboxClient(stub).reviews(of: .venue("v-1")).isEmpty)
     #expect(stub.requests.last?.query == "query Reviews { id }")
 }
+
+private func article(_ id: String, title: String = "A piece") -> Article {
+    Article(id: id, title: title, publication: PublicationSummary(id: "pub-1", name: "City Weekly"))
+}
+
+@Test func aQuoteAndItsArticleAreOneCard() {
+    let guide = article("a-guide", title: "Salt Lake's gay bars")
+    let reviews = [
+        Review(id: "r-1", body: "The oldest gay bar in Utah.", article: guide),
+        Review(id: "r-2", body: "Great patio."),
+        Review(id: "r-3", body: "Drag on Sundays.", article: guide),
+    ]
+    let articles = [article("a-pride"), article("a-guide", title: "Salt Lake's gay bars (updated)"), article("a-x")]
+
+    let coverage = Coverage.merge(reviews: reviews, articles: articles, newsLimit: 1)
+
+    #expect(coverage.reviews.count == 2)
+    #expect(coverage.reviews[0].isQuote)
+    #expect(coverage.reviews[0].id == "article-a-guide")
+    #expect(coverage.reviews[0].reviews.map(\.id) == ["r-1", "r-3"])
+    #expect(coverage.reviews[0].article?.title == "Salt Lake's gay bars (updated)")
+    #expect(!coverage.reviews[1].isQuote)
+    #expect(coverage.reviews[1].id == "r-2")
+    #expect(coverage.news.map(\.id) == ["a-pride"])
+}
+
+@Test func aQuoteFromAnArticleNotInTheNewsStillCarriesIt() {
+    let coverage = Coverage.merge(reviews: [Review(id: "r-1", body: "Cozy.", article: article("a-old"))], articles: [])
+    #expect(coverage.reviews.first?.article?.id == "a-old")
+    #expect(coverage.news.isEmpty)
+    #expect(!coverage.isEmpty)
+    #expect(Coverage.merge(reviews: [], articles: []).isEmpty)
+}
+
+@Test func aVenuesCoverageAsksForEnoughNewsToFillAfterQuotes() async throws {
+    let reviews = #"{"venues":{"venue":{"reviews":[{"id":"r-1","body":"The oldest gay bar in Utah.","publishedAt":null,"article":"# +
+        articleJSON + #"}]}}}"#
+    let news = #"{"venues":{"venue":{"articles":{"list":{"nodes":["# + articleJSON + "]}}}}}"
+    let stub = Stub { request in
+        .json(status: 200, body: #"{"data":"# + (request.operationName == "Reviews" ? reviews : news) + "}")
+    }
+
+    let coverage = await soapboxClient(stub).coverage(of: .venue("v-1"))
+
+    #expect(coverage.reviews.map(\.id) == ["article-a-1"])
+    #expect(coverage.reviews.first?.reviews.map(\.body) == ["The oldest gay bar in Utah."])
+    #expect(coverage.news.isEmpty)
+    #expect(stub.requests.map(\.operationName) == ["Reviews", "ArticlesAbout"])
+    #expect(stub.requests.last?.variables["first"] as? Int == 4)
+}

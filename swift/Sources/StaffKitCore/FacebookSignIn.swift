@@ -48,11 +48,11 @@ public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationCont
 
     /// Facebook sign-in with the platform's publishing configuration, for linking a Page and its Instagram account
     /// (``SocialAccountsClient/linkFacebook(_:code:redirectURI:facebookAppID:pageID:)``); nil where it has none.
-    /// It stays on the web: an older Velvet or Focus on another Facebook app can catch the Facebook app's redirect
-    /// and not send it on.
+    /// Opens the Facebook app when it's installed; the app sharing the fb<app ID> scheme that receives the redirect
+    /// sends it on to the one that asked (``FacebookOAuth/forwardingURL(for:appID:ownScheme:)``).
     public static func forLinkingPages(platform: ManagementPlatform) -> FacebookSignIn? {
         platform.facebookPublishLoginConfigurationID.map {
-            FacebookSignIn(platform: platform, configurationID: $0, usesFacebookApp: false)
+            FacebookSignIn(platform: platform, configurationID: $0)
         }
     }
 

@@ -180,6 +180,17 @@ extension TalentManagementClient {
         return TalentListings(people: audience.people.list.nodes.filter { isAdministrator || allowed.contains($0.id) },
                               troupeIDs: isAdministrator ? [] : Set(audience.me?.listings.troupes.map(\.id) ?? []))
     }
+    /// The listings whose social media team they're on and don't otherwise manage (`me.listings.social`): Backstage
+    /// opens only their posts. An API from before teams throws; callers treat that as none.
+    public func socialListings() async throws -> [ManagedPerson] {
+        struct Response: Decodable, Sendable {
+            struct Me: Decodable, Sendable { let listings: Listings }
+            struct Listings: Decodable, Sendable { let social: [ManagedPerson] }
+            let me: Me?
+        }
+        return try await session.graphQL("query BackstageSocialListings { me { listings { social { \(Self.personFields) } } } }",
+                                         as: Response.self).me?.listings.social ?? []
+    }
     /// Changes their name, social links and, when given, website; `socialLinks` replaces every link they have, so
     /// build it with `ManagedPerson.socialLinks(replacing:)` to leave the others alone.
     public func updateProfile(id: String, name: String, website: String? = nil, socialLinks: [SocialLinkInput]) async throws -> ManagedPerson {

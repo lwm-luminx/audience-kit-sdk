@@ -97,6 +97,8 @@ public data class EventTickets(
     val url: String? = null,
     val offers: Connection<AdmissionOffer>? = null,
     val cover: EventCover? = null,
+    /** AudienceKit's link that counts the click and tags the ticket page for its platform's affiliate program. */
+    val buyUrl: String? = null,
 )
 
 /** A connection read as `nodes { … }`. */
@@ -181,7 +183,8 @@ public data class Event(
     /** Whether its only host is its jockey: billed "Hosted by KJ Dalton", not on a line of their own. */
     val isHostedByJockey: Boolean get() = hosts.isNullOrEmpty() && jockeyTitles.isNotEmpty()
     val lineup: List<EventPerson>? get() = people?.lineup?.items
-    val ticketUrl: String? get() = tickets?.url
+    /** Where to buy tickets: AudienceKit's affiliate-tagged link when the server has it, else the page as entered. */
+    val ticketUrl: String? get() = tickets?.buyUrl ?: tickets?.url
 
     /** Every way in on sale, whichever module sells it; null without the Ticketing module. */
     val ticketOffers: List<AdmissionOffer>? get() = tickets?.offers?.items
@@ -222,7 +225,8 @@ public const val ADMISSION_OFFER_FIELDS: String = "price { ${Queries.MONEY_FIELD
 /** The Ticketing module's part of an event, with the Cover module's charge when the audience has it. */
 public fun Queries.eventTicketsFields(shape: SchemaShape): String {
     val cover = if (shape.has("EventTickets", "cover")) " cover { charge { ${Queries.COVER_CHARGE_FIELDS} } }" else ""
-    return "tickets { url offers { nodes { $ADMISSION_OFFER_FIELDS } }$cover }"
+    val buy = if (shape.has("EventTickets", "buyUrl")) " buyUrl(source: \"android\")" else ""
+    return "tickets { url$buy offers { nodes { $ADMISSION_OFFER_FIELDS } }$cover }"
 }
 
 /** An event: its own fields, then those of the Venues, RSVP, People and Ticketing modules the audience has. */

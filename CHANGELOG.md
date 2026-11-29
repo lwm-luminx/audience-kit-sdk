@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift, Kotlin and Node: ticket links earn affiliate commission. From a server with `tickets { buyUrl }` (API #1058)
+  the event documents ask for it, and `Event.ticketURL` / `ticketUrl` answer it: AudienceKit's link that counts the
+  click and tags the ticket page for its platform's affiliate program. Against an older server, or for staff edit
+  forms (`StaffKitServices` still reads `tickets { url }`), it's the page as entered.
 - Swift: link Instagram for posting without a Facebook Page. `InstagramOAuth(publish: true)` /
   `InstagramSignIn.signIn(publish: true)` asks Instagram to publish too, and
   `SocialAccountsClient.linkInstagram(_:ticket:verifier:)` hands the ticket to `connectSocialInstagram`.

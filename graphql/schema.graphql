@@ -8664,6 +8664,16 @@ admins; null for everyone else.
 """
 type EventListing implements IAdmissionOffer & Node {
   """
+  The link to send a buyer to its page: our redirect that counts the click and tags it for the partner's affiliate program (doc/TICKET_AFFILIATES.md).
+  """
+  buyUrl(
+    """
+    Where it is shown: ios, android, web or screen; app when left out.
+    """
+    source: String
+  ): String
+
+  """
   The partner's ID for the event.
   """
   externalId: String!
@@ -9766,6 +9776,16 @@ The local Ticketing implementation of an event's tickets.
 """
 type EventTickets implements IEventTickets {
   """
+  The link to send a buyer to: our redirect that counts the click and tags the ticket page for its platform's affiliate program (doc/TICKET_AFFILIATES.md). Null when there is no web ticket page.
+  """
+  buyUrl(
+    """
+    Where it is shown: ios, android, web or screen; app when left out.
+    """
+    source: String
+  ): String
+
+  """
   The instance's IEventCover mixin. Left out of the schema where its module isn't installed.
   """
   cover: IEventCover!
@@ -9821,7 +9841,7 @@ type EventTickets implements IEventTickets {
   ): IAdmissionOfferConnection!
 
   """
-  Where to buy tickets.
+  Where to buy tickets, as entered: what an edit form shows.
   """
   url: String
 }
@@ -13212,6 +13232,16 @@ and every offer from any module, like tickets { offers } and tickets { cover }.
 """
 interface IEventTickets @facet(tag: "tickets") @mixin(extensionKey: "ticketing", field: "tickets", null: false, on: ["Event"]) {
   """
+  The link to send a buyer to: our redirect that counts the click and tags the ticket page for its platform's affiliate program (doc/TICKET_AFFILIATES.md). Null when there is no web ticket page.
+  """
+  buyUrl(
+    """
+    Where it is shown: ios, android, web or screen; app when left out.
+    """
+    source: String
+  ): String
+
+  """
   The instance's IEventCover mixin. Left out of the schema where its module isn't installed.
   """
   cover: IEventCover!
@@ -13267,7 +13297,7 @@ interface IEventTickets @facet(tag: "tickets") @mixin(extensionKey: "ticketing",
   ): IAdmissionOfferConnection!
 
   """
-  Where to buy tickets.
+  Where to buy tickets, as entered: what an edit form shows.
   """
   url: String
 }

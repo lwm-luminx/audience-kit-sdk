@@ -5,6 +5,9 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift and Kotlin: community terms for apps that chat. `termsAccepted()` reads `me.termsAcceptedAt`, `acceptTerms()`
+  runs `termsAccept`, `isTermsRequired` spots the server's `terms_not_accepted` refusal, and `CommunityTermsCopy` holds
+  the same words on both platforms. Tonight asks before the first message.
 - Swift: a Facebook redirect that reaches the wrong app is sent on whatever Facebook app it came from
   (`FacebookOAuth.forwardingURL`), not only the receiving app's own: an App Store Velvet on the production app now
   hands a Backstage beta's redirect back. `FacebookSignIn` takes `usesFacebookApp`; `forLinkingPages` sets it false, so

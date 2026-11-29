@@ -66141,6 +66141,12 @@ type ViewerListings {
   people: [Person!]!
 
   """
+  The talent whose social media team they're on (PersonaMember role social) and
+  don't otherwise manage: Backstage opens only their posts.
+  """
+  social: [Person!]!
+
+  """
   The troupes among people: they manage one of their members, so act as the troupe too, all but its tip links.
   """
   troupes: [Person!]!

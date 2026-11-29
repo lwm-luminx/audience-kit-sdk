@@ -11,7 +11,8 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   with `idCheckNeeded`) and `confirmIDCheck(memberID:)`. `CrewPass.code(for:at:)` makes the rotating HMV1 crew code
   on the device. `AudienceManagementSession.crewJoinPreview(code:)` and `joinCrew(code:)` join a crew with its join
   code (`/v1/crew/:code`), and `choices(teams: true)` adds the `team` and `crew` audiences Backstage opens for a
-  listing's team and event crew.
+  listing's team and event crew. `TalentManagementClient.socialListings()` (API `me.listings.social`) names the
+  listings whose social media team they're on, for Backstage to open only their posts.
 
 - Swift: link Instagram for posting without a Facebook Page. `InstagramOAuth(publish: true)` /
   `InstagramSignIn.signIn(publish: true)` asks Instagram to publish too, and

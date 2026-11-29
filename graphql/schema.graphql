@@ -142,6 +142,11 @@ type Admission implements ICharge & Node {
   createdAt: ISO8601DateTime!
 
   """
+  A multi-day pass: the nights it was used, in order. Empty for any other pass.
+  """
+  days: [AdmissionDay!]!
+
+  """
   The event that night, if it set the cover.
   """
   event: Event
@@ -157,6 +162,11 @@ type Admission implements ICharge & Node {
   id: ID!
 
   """
+  When a door last saw the holder's ID match a multi-day pass.
+  """
+  idMatchedAt: ISO8601DateTime
+
+  """
   Whether the buyer can refund it themselves: paid, not scanned in, and the night isn't over.
   """
   isRefundable: Boolean!
@@ -167,7 +177,12 @@ type Admission implements ICharge & Node {
   kind: AdmissionKindEnum!
 
   """
-  The local date of the cover night.
+  A multi-day pass's last night; null for one night.
+  """
+  lastNight: ISO8601Date
+
+  """
+  The local date of the cover night (a multi-day pass: its first).
   """
   night: ISO8601Date!
 
@@ -243,6 +258,31 @@ type AdmissionConnection {
 }
 
 """
+A night a multi-day pass was used: where the door first let them in, and when.
+"""
+type AdmissionDay {
+  """
+  When they were first let in.
+  """
+  checkedInAt: ISO8601DateTime!
+
+  """
+  The night.
+  """
+  night: ISO8601Date!
+
+  """
+  How many times doors scanned it that night.
+  """
+  scanCount: Int!
+
+  """
+  Where they were first let in that night.
+  """
+  venue: Venue!
+}
+
+"""
 An edge in a connection.
 """
 type AdmissionEdge {
@@ -270,6 +310,11 @@ enum AdmissionKindEnum {
   A cover pass to enter the venue.
   """
   COVER
+
+  """
+  A pass for every night of an event at every venue taking part (MultiDayPasses).
+  """
+  MULTI_DAY
 }
 
 """
@@ -1924,6 +1969,11 @@ type Audience implements IRelay & Node {
   App Review settings: period end time and reusable review code.
   """
   appReview: AudienceAppReview!
+
+  """
+  Its own AudienceKit plan ($99 a month for up to 1,000 users, bought in Focus). Admins only; null for everyone else.
+  """
+  audiencePlan: AudiencePlan @requires(permissions: ["audience:admin:*"])
 
   """
   Uploaded branding configs it can start its look from: platform-wide ones and its own, by name. Admins only.
@@ -3597,6 +3647,112 @@ type AudiencePingView implements IAudiencePing {
   How many active pings there are tonight. Admins only; a count, never names.
   """
   count: Int @requires(permissions: ["ping:read:mine", "ping:read:my_troupes", "ping:read:venue"])
+}
+
+"""
+An audience's own AudienceKit plan (doc/ENTITLEMENTS.md): $99 a month for up to
+1,000 users, bought by an admin in Focus for iOS. It includes Velvet for its
+first five venues; each one past those pays $19 a month unless the audience
+covers them all. It also includes AI moderation on its first five Arbiter nodes;
+each Arbiter AI Node subscription ($9.99 a month or $99 a year) adds a slot.
+Nothing else locks without the plan yet.
+"""
+type AudiencePlan {
+  """
+  Whether a plan is in force (paid, in a trial, past due while the store retries, or comped).
+  """
+  active: Boolean!
+
+  """
+  Arbiter node slots the audience licenses: the plan's five, plus one for each
+  Arbiter AI Node subscription bought for it. Its working nodes take them oldest first.
+  """
+  aiNodeSlots: Int!
+
+  """
+  Its working Arbiter nodes that need a slot (those without a subscription of their own).
+  """
+  aiNodesWorking: Int!
+
+  """
+  The StoreKit product Focus sells it as.
+  """
+  appStoreProductId: String!
+
+  """
+  Whether the viewer may buy it and manage it.
+  """
+  canManage: Boolean!
+
+  """
+  Cancelled in the App Store, but it runs until expiresAt.
+  """
+  cancelAtPeriodEnd: Boolean!
+
+  """
+  The price's currency (ISO 4217).
+  """
+  currency: String!
+
+  """
+  Its latest plan entitlement, in force or not.
+  """
+  entitlement: Entitlement
+
+  """
+  How many Arbiter nodes the plan includes AI moderation for (its first working ones, oldest first).
+  """
+  includedAiNodes: Int!
+
+  """
+  How many of its venues the plan includes Velvet for (its first, oldest first).
+  """
+  includedVenues: Int!
+
+  """
+  How often it renews: month.
+  """
+  interval: String!
+
+  """
+  What the plan is called.
+  """
+  name: String!
+
+  """
+  Whether more users than the plan covers have signed in.
+  """
+  overUserLimit: Boolean!
+
+  """
+  The US price, in cents (the App Store shows the local price).
+  """
+  priceCents: Int!
+
+  """
+  People who have signed in to the audience, banned ones left out.
+  """
+  userCount: Int!
+
+  """
+  How many users the plan covers.
+  """
+  userLimit: Int!
+
+  """
+  How many venues it is home to.
+  """
+  venueCount: Int!
+
+  """
+  What each venue past the included ones pays for Velvet a month, in US cents, unless the audience covers them all.
+  """
+  venueMonthlyCents: Int!
+
+  """
+  Whether the audience pays for Velvet for all its venues.
+  """
+  venuesCovered: Boolean!
 }
 
 """
@@ -7972,6 +8128,83 @@ enum Endpoint {
 }
 
 """
+Something a venue, audience, person or user may use because it paid for it or
+AudienceKit gave it (doc/ENTITLEMENTS.md). An audience's flow down to its
+venues, people and users.
+"""
+type Entitlement {
+  """
+  Whether it is in force now.
+  """
+  active: Boolean!
+
+  """
+  When it runs out (renews, for a store subscription that auto-renews); null for a comp with no end.
+  """
+  expiresAt: ISO8601DateTime
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  Who holds it.
+  """
+  ownerId: ID!
+
+  """
+  What kind of thing holds it.
+  """
+  ownerKind: EntitlementOwnerKind!
+
+  """
+  The plan: velvet, audience or social_posting.
+  """
+  plan: String!
+
+  """
+  Where it came from: app_store, google_play, stripe or comp.
+  """
+  source: String!
+
+  """
+  Where its subscription stands.
+  """
+  status: VelvetSubscriptionStatus!
+}
+
+"""
+What holds an entitlement (doc/ENTITLEMENTS.md). An audience's flow down to what's in it.
+"""
+enum EntitlementOwnerKind {
+  """
+  An audience (its admins buy for it, in Focus or Arbiter).
+  """
+  AUDIENCE
+
+  """
+  An Arbiter node: a worker device's token (its audience's admins buy it, in Arbiter).
+  """
+  NODE
+
+  """
+  A talent listing (its owner and managers buy for it, in Backstage).
+  """
+  PERSON
+
+  """
+  A signed-in account, for itself.
+  """
+  USER
+
+  """
+  A venue (its owner and managers buy for it, in Velvet).
+  """
+  VENUE
+}
+
+"""
 An item (a podcast episode, a film, an article, a person) linked to what it is
 about (an event, a venue, a series, a person or a locale). Venue.rollUp and the
 like list the links to a record and to everything under it.
@@ -8278,6 +8511,11 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   Its venue's locale, or its series' while its venue is still to be announced.
   """
   locale: Locale
+
+  """
+  Its multi-day pass (buyMultiDayPass): every night of it at every venue taking part. Null when it has none.
+  """
+  multiDayPass: MultiDayPass
 
   """
   The display name: the override when one is set, otherwise the name.
@@ -9374,6 +9612,13 @@ type EventRSVP implements IEventRSVP {
   ): EventAttendeeConnection! @requires(permissions: ["rsvp:read:self", "rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
 
   """
+  How many people it holds: the free cap, or its large-event pass's tier
+  (doc/EVENT_PASSES.md). A new ATTENDING answer is refused once it is full;
+  ticket holders and the listing are never limited.
+  """
+  capacity: Int!
+
+  """
   How many are going.
   """
   count: Int!
@@ -9382,6 +9627,11 @@ type EventRSVP implements IEventRSVP {
   How many are going, interested and holding tickets. Its staff only.
   """
   counts: RSVPCounts @requires(permissions: ["rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
+
+  """
+  Whether everyone it holds is going (count reached capacity).
+  """
+  full: Boolean!
 
   """
   The signed-in user's answer: ATTENDING when they hold a ticket, UNSURE when signed out.
@@ -13119,6 +13369,13 @@ interface IEventRSVP @mixin(extensionKey: "rsvp", field: "rsvp", null: false, on
   ): EventAttendeeConnection! @requires(permissions: ["rsvp:read:self", "rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
 
   """
+  How many people it holds: the free cap, or its large-event pass's tier
+  (doc/EVENT_PASSES.md). A new ATTENDING answer is refused once it is full;
+  ticket holders and the listing are never limited.
+  """
+  capacity: Int!
+
+  """
   How many are going.
   """
   count: Int!
@@ -13127,6 +13384,11 @@ interface IEventRSVP @mixin(extensionKey: "rsvp", field: "rsvp", null: false, on
   How many are going, interested and holding tickets. Its staff only.
   """
   counts: RSVPCounts @requires(permissions: ["rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
+
+  """
+  Whether everyone it holds is going (count reached capacity).
+  """
+  full: Boolean!
 
   """
   The signed-in user's answer: ATTENDING when they hold a ticket, UNSURE when signed out.
@@ -18704,6 +18966,111 @@ input MoneyInput {
 }
 
 """
+An event's multi-day pass: good for each of its nights at the door of every venue taking part.
+"""
+type MultiDayPass {
+  """
+  What the event gets for one pass.
+  """
+  amount: Money!
+
+  """
+  The Hot Mess fee.
+  """
+  fee: Money!
+
+  """
+  Its first night.
+  """
+  firstNight: ISO8601Date!
+
+  """
+  Its last night.
+  """
+  lastNight: ISO8601Date!
+
+  """
+  How many nights it covers.
+  """
+  nights: Int!
+
+  """
+  Whether the apps can take the payment.
+  """
+  payable: Boolean!
+
+  """
+  What the buyer pays, all in.
+  """
+  total: Money!
+
+  """
+  The venues whose doors take it: the event's own and those of the events under it.
+  """
+  venues: [Venue!]!
+}
+
+"""
+Autogenerated input type of MultiDayPassBuy
+"""
+input MultiDayPassBuyInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event.
+  """
+  eventId: ID!
+}
+
+"""
+Autogenerated return type of MultiDayPassBuy.
+"""
+type MultiDayPassBuyPayload {
+  """
+  The pass, pending until the payment succeeds.
+  """
+  admission: Admission!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  Stripe: for the payment sheet. Null once it's paid.
+  """
+  paymentIntentClientSecret: String
+
+  """
+  The provider serving this record.
+  """
+  provider: PaymentProvider!
+
+  """
+  Stripe: the audience's publishable key.
+  """
+  publishableKey: String
+
+  """
+  Square: the audience's application ID.
+  """
+  squareApplicationId: String
+
+  """
+  Square: the venue's location that gets paid.
+  """
+  squareLocationId: String
+
+  """
+  Stripe: the venue's account, for the payment sheet.
+  """
+  stripeAccountId: String
+}
+
+"""
 A public performance license a venue holds for the music it plays: from a rights
 organization, or through its music service. The venue's own record; AudienceKit
 doesn't check it with the licensor.
@@ -19095,6 +19462,18 @@ type Mutation {
   ): CoverBuyPayload @requires(permissions: ["cover:write:self"]) @appClip(clips: ["HOT_MESS"])
 
   """
+  Starts paying for an event's multi-day pass, through its venue's provider, as
+  buyCover does: Stripe, finish with the payment sheet and call confirmCover;
+  Square, call payCover with a token. Asking again returns the same pass.
+  """
+  buyMultiDayPass(
+    """
+    Parameters for MultiDayPassBuy
+    """
+    input: MultiDayPassBuyInput!
+  ): MultiDayPassBuyPayload @requires(permissions: ["cover:write:self"])
+
+  """
   Cancels a pairing at any point: neither of you sees the other from then on.
   Cancelling your pairing takes you out of Quickie for tonight (your partner
   looks for someone new); a bonus topic just ends.
@@ -19277,7 +19656,7 @@ type Mutation {
     Parameters for SafetyAlertBridgeJoin
     """
     input: SafetyAlertBridgeJoinInput!
-  ): SafetyAlertBridgeJoinPayload @requires(permissions: ["users:write:self", "chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"])
+  ): SafetyAlertBridgeJoinPayload @requires(permissions: ["users:write:self", "chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"])
 
   """
   Opts in to Quickie at a venue for tonight (only while the app places you
@@ -19607,7 +19986,9 @@ type Mutation {
   """
   Sets the user's RSVP to an event in AudienceKit. It isn't sent to Facebook,
   which no longer lets apps RSVP for people. A ticket holder stays going
-  whatever they answer.
+  whatever they answer. A new ATTENDING answer is refused once the event is full
+  (rsvp.capacity: the free cap, or its large-event pass's tier;
+  doc/EVENT_PASSES.md).
   """
   rsvpEvent(
     """
@@ -19704,7 +20085,7 @@ type Mutation {
     Parameters for SafetyAlertMessageSend
     """
     input: SafetyAlertMessageSendInput!
-  ): SafetyAlertMessageSendPayload @requires(permissions: ["users:write:self", "chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"])
+  ): SafetyAlertMessageSendPayload @requires(permissions: ["users:write:self", "chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"])
 
   """
   Follows a venue in the signed-in user's calendar subscription
@@ -20011,6 +20392,78 @@ type Mutation {
     """
     input: TribesConsentWithdrawInput!
   ): TribesConsentWithdrawPayload @requires(permissions: ["users:write:self"])
+}
+
+"""
+A network ad showing at a venue (doc/NETWORK_ADS.md): a sponsor's slide on its
+Velvet screens or card on its Tonight page, bought by the venue-week. Shown the
+same to everyone there; nothing about the viewer chose it.
+"""
+type NetworkAd {
+  """
+  A line under the headline.
+  """
+  body: String
+
+  """
+  What it's for: venue, event, community, health, employment, small_business, charity.
+  """
+  category: String!
+
+  """
+  What it says.
+  """
+  headline: String!
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  What the picture shows.
+  """
+  imageAlt: String
+
+  """
+  A 16:9 poster; the card is cut from it.
+  """
+  imageUrl: String
+
+  """
+  What to mark it with: "Ad · <sponsor>".
+  """
+  label: String!
+
+  """
+  Where a tap or the poster's QR code goes.
+  """
+  linkUrl: String
+
+  """
+  Who it's from.
+  """
+  sponsorName: String!
+}
+
+"""
+Where a network ad shows at a venue (doc/NETWORK_ADS.md), priced per venue-week.
+"""
+enum NetworkAdSpot {
+  """
+  Both, from one creative: $18 a venue-week.
+  """
+  BOTH
+
+  """
+  A card on the venue's Tonight page, after the lineup: $8 a venue-week.
+  """
+  TONIGHT_CARD
+
+  """
+  A full-screen slide in the venue's Velvet screen loop: $12 a venue-week.
+  """
+  VENUE_SCREEN
 }
 
 """
@@ -21860,6 +22313,11 @@ enum PersonaRole {
   OWNER
 
   """
+  Posts to its connected social accounts, and nothing else: a social media team.
+  """
+  SOCIAL
+
+  """
   In its back of house, as staff.
   """
   STAFF
@@ -23508,6 +23966,11 @@ type PromoPlacement implements IPromoContent {
   citySize: String
 
   """
+  A direct screen deal, answered by the host venue rather than AudienceKit (reviewScreenDeal).
+  """
+  directDeal: Boolean!
+
+  """
   The rate card discount it carries, if any.
   """
   discount: String
@@ -23572,6 +24035,11 @@ type PromoPlacement implements IPromoContent {
   The locales it shows in; empty is everywhere.
   """
   localeIds: [ID!]!
+
+  """
+  A network ad's spot (doc/NETWORK_ADS.md); null for others.
+  """
+  networkSpot: NetworkAdSpot
 
   """
   When its Checkout was paid.
@@ -23652,6 +24120,11 @@ type PromoPlacement implements IPromoContent {
   Tags the viewer's venue or event must carry for it to show; empty is anywhere.
   """
   tagIds: [ID!]!
+
+  """
+  The venues a network ad shows at; empty for others.
+  """
+  targetVenueIds: [ID!]!
 
   """
   The rate card venue tier it was priced at; null when not booked from the card.
@@ -28898,6 +29371,28 @@ type TippingView implements ITipping {
 }
 
 """
+A Soapbox publisher's event listed in Tonight's "Around here tonight" row
+(doc/PUBLISHER_PLAN.md). Its ticket or RSVP link goes straight to the organizer;
+AudienceKit takes no commission on its sales.
+"""
+type TonightListing {
+  """
+  The event, starting tonight nearby.
+  """
+  event: Event!
+
+  """
+  What the row shows above it: "Listed by <masthead>".
+  """
+  label: String!
+
+  """
+  The publication that lists it.
+  """
+  publication: Publication!
+}
+
+"""
 A music track or podcast episode published by a person.
 """
 type Track implements Node {
@@ -29709,6 +30204,41 @@ type UserStatePingView implements IUserStatePing {
 }
 
 """
+Where a venue's Velvet subscription stands (doc/VELVET_SUBSCRIPTION.md).
+"""
+enum VelvetSubscriptionStatus {
+  """
+  Paying.
+  """
+  ACTIVE
+
+  """
+  The subscription ended.
+  """
+  CANCELED
+
+  """
+  Payment retries ran out or it was paused: the tools are locked.
+  """
+  LAPSED
+
+  """
+  Never subscribed, or checkout never finished.
+  """
+  NONE
+
+  """
+  A payment failed; everything works while the store retries.
+  """
+  PAST_DUE
+
+  """
+  In its free trial.
+  """
+  TRIALING
+}
+
+"""
 A venue in the audience.
 """
 type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags & HasTaskTemplates & HasTimestamps & Node {
@@ -29726,6 +30256,13 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   Whether it closed for good: kept for its history, listed nowhere.
   """
   archived: Boolean!
+
+  """
+  In Tonight (the general app), up to three events starting tonight within about
+  2 km, listed by Soapbox publishers on the publisher plan, for the page of the
+  venue the guest is at. Empty in other audiences and where the venue turned it off.
+  """
+  aroundHereTonight: [TonightListing!]!
 
   """
   The instance's IArticles mixin. Left out of the schema where its module isn't installed.
@@ -29925,6 +30462,18 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   The venue's name, or its Facebook page's.
   """
   name: String
+
+  """
+  Network ads running here today for a spot, in today's order
+  (doc/NETWORK_ADS.md). Empty where it doesn't carry them: a venue that pays for
+  Velvet is ad-free unless it opts in.
+  """
+  networkAds(
+    """
+    VENUE_SCREEN for Velvet's loop, TONIGHT_CARD for the Tonight page.
+    """
+    spot: NetworkAdSpot!
+  ): [NetworkAd!]!
 
   """
   Its display order.
@@ -31446,6 +31995,12 @@ type ViewerListings {
   The talent they manage, troupes they act for included.
   """
   people: [Person!]!
+
+  """
+  The talent whose social media team they're on (PersonaMember role social) and
+  don't otherwise manage: Backstage opens only their posts.
+  """
+  social: [Person!]!
 
   """
   The troupes among people: they manage one of their members, so act as the troupe too, all but its tip links.

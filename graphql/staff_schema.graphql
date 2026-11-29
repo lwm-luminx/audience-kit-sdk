@@ -782,6 +782,11 @@ type AdCreditAccount {
   entries: [AdCreditEntry!]!
 
   """
+  The network ads it paid for (bookNetworkAd), newest first, latest 20.
+  """
+  networkAds: [PromoPlacement!]!
+
+  """
   Whose credit it is.
   """
   ownerId: ID!
@@ -949,6 +954,11 @@ type Admission implements ICharge & Node {
   createdAt: ISO8601DateTime!
 
   """
+  A multi-day pass: the nights it was used, in order. Empty for any other pass.
+  """
+  days: [AdmissionDay!]!
+
+  """
   The event that night, if it set the cover.
   """
   event: Event
@@ -964,6 +974,11 @@ type Admission implements ICharge & Node {
   id: ID!
 
   """
+  When a door last saw the holder's ID match a multi-day pass.
+  """
+  idMatchedAt: ISO8601DateTime
+
+  """
   Whether the buyer can refund it themselves: paid, not scanned in, and the night isn't over.
   """
   isRefundable: Boolean!
@@ -974,7 +989,12 @@ type Admission implements ICharge & Node {
   kind: AdmissionKindEnum!
 
   """
-  The local date of the cover night.
+  A multi-day pass's last night; null for one night.
+  """
+  lastNight: ISO8601Date
+
+  """
+  The local date of the cover night (a multi-day pass: its first).
   """
   night: ISO8601Date!
 
@@ -1050,6 +1070,31 @@ type AdmissionConnection {
 }
 
 """
+A night a multi-day pass was used: where the door first let them in, and when.
+"""
+type AdmissionDay {
+  """
+  When they were first let in.
+  """
+  checkedInAt: ISO8601DateTime!
+
+  """
+  The night.
+  """
+  night: ISO8601Date!
+
+  """
+  How many times doors scanned it that night.
+  """
+  scanCount: Int!
+
+  """
+  Where they were first let in that night.
+  """
+  venue: Venue!
+}
+
+"""
 An edge in a connection.
 """
 type AdmissionEdge {
@@ -1077,6 +1122,11 @@ enum AdmissionKindEnum {
   A cover pass to enter the venue.
   """
   COVER
+
+  """
+  A pass for every night of an event at every venue taking part (MultiDayPasses).
+  """
+  MULTI_DAY
 }
 
 """
@@ -1127,6 +1177,12 @@ input AdmissionScanInput {
   What the scanner read.
   """
   code: String!
+
+  """
+  The door looked at the holder's ID and it matches the pass's name and photo
+  (after CHECK_ID). Only that it matched is kept.
+  """
+  idMatched: Boolean = false
 
   """
   The door being worked.
@@ -4998,9 +5054,22 @@ type Audience implements IRelay & Node {
   musixmatch: MusixmatchKey @requires(permissions: ["audience:read:*"])
 
   """
+  Events here whose crew the signed-in user is on or asked to join (volunteer
+  mode), that haven't closed, soonest first: Backstage's Crew tab. Read
+  Event.myCrew for their roles, crew code and shifts.
+  """
+  myCrewEvents: [Event!]! @endpoint(in: [STAFF])
+
+  """
   Display name.
   """
   name: String!
+
+  """
+  Whether its venues may carry AudienceKit's network ads (doc/NETWORK_ADS.md).
+  Off unless its admins turn it on; venues on their own (Independent) always may.
+  """
+  networkAds: Boolean! @endpoint(in: [STAFF])
 
   """
   Fetches a record by its `id`, the UUID every Node carries; null when nothing visible to this request has it.
@@ -5191,9 +5260,10 @@ type Audience implements IRelay & Node {
 
   """
   Arbiter's Need help list (doc/SAFETY_ALERTS.md, "Responders"): safety alerts
-  at the venues the caller covers as a safety responder (every venue for
-  admins), still open or picked up plus those closed in the last 12 hours,
-  newest first. Empty for everyone else.
+  at the venues the caller covers as a safety responder, or at the venues of an
+  event on now whose safety crew they're on (Backstage's volunteer mode; every
+  venue for admins), still open or picked up plus those closed in the last 12
+  hours, newest first. Empty for everyone else.
   """
   responderSafetyAlerts(
     """
@@ -5220,7 +5290,7 @@ type Audience implements IRelay & Node {
     Only venues in this locale and those within it.
     """
     localeId: ID
-  ): SafetyAlertConnection! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  ): SafetyAlertConnection! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   The instance's IAudienceRooms mixin. Left out of the schema where its module isn't installed.
@@ -5697,6 +5767,12 @@ input AudienceAdvertisingUpdateInput {
   A unique identifier for the client performing the mutation.
   """
   clientMutationId: String
+
+  """
+  Whether its venues may carry AudienceKit's network ads on their screens and
+  Tonight pages (doc/NETWORK_ADS.md). Left out, it stays as it is.
+  """
+  networkAds: Boolean
 }
 
 """
@@ -7419,13 +7495,26 @@ type AudiencePlacesView implements IAudiencePlaces {
 An audience's own AudienceKit plan (doc/ENTITLEMENTS.md): $99 a month for up to
 1,000 users, bought by an admin in Focus for iOS. It includes Velvet for its
 first five venues; each one past those pays $19 a month unless the audience
-covers them all. Nothing locks without the plan yet.
+covers them all. It also includes AI moderation on its first five Arbiter nodes;
+each Arbiter AI Node subscription ($9.99 a month or $99 a year) adds a slot.
+Nothing else locks without the plan yet.
 """
 type AudiencePlan {
   """
   Whether a plan is in force (paid, in a trial, past due while the store retries, or comped).
   """
   active: Boolean!
+
+  """
+  Arbiter node slots the audience licenses: the plan's five, plus one for each
+  Arbiter AI Node subscription bought for it. Its working nodes take them oldest first.
+  """
+  aiNodeSlots: Int!
+
+  """
+  Its working Arbiter nodes that need a slot (those without a subscription of their own).
+  """
+  aiNodesWorking: Int!
 
   """
   The StoreKit product Focus sells it as.
@@ -7451,6 +7540,11 @@ type AudiencePlan {
   Its latest plan entitlement, in force or not.
   """
   entitlement: Entitlement
+
+  """
+  How many Arbiter nodes the plan includes AI moderation for (its first working ones, oldest first).
+  """
+  includedAiNodes: Int!
 
   """
   How many of its venues the plan includes Velvet for (its first, oldest first).
@@ -14780,7 +14874,7 @@ network, and which locales have no venues.
 """
 type Coverage {
   """
-  Locales with no visible venue filed under them, by name.
+  Locales with no visible venue filed under them or under any locale within them, by name.
   """
   emptyLocales: [Locale!]!
 
@@ -15015,6 +15109,432 @@ type CreditSavePayload {
   The credit as saved.
   """
   credit: Credit!
+}
+
+"""
+Autogenerated input type of CrewCodeScan
+"""
+input CrewCodeScanInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The scanned code (HMV1....).
+  """
+  code: String!
+
+  """
+  The event being worked.
+  """
+  eventId: ID!
+}
+
+"""
+Autogenerated return type of CrewCodeScan.
+"""
+type CrewCodeScanPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  What the scan found.
+  """
+  scan: CrewScan
+}
+
+"""
+Autogenerated input type of CrewIdCheckConfirm
+"""
+input CrewIdCheckConfirmInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The crew member.
+  """
+  memberId: ID!
+}
+
+"""
+Autogenerated return type of CrewIdCheckConfirm.
+"""
+type CrewIdCheckConfirmPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  Them, after.
+  """
+  member: EventCrewMember
+}
+
+"""
+Autogenerated input type of CrewJoinCodeSet
+"""
+input CrewJoinCodeSetInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event.
+  """
+  eventId: ID!
+
+  """
+  Whether the code works: false closes it.
+  """
+  open: Boolean!
+
+  """
+  The role joiners ask for: volunteer when left out.
+  """
+  role: String
+}
+
+"""
+Autogenerated return type of CrewJoinCodeSet.
+"""
+type CrewJoinCodeSetPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event's crew, after.
+  """
+  crew: EventCrew
+}
+
+"""
+Autogenerated input type of CrewRoomRemove
+"""
+input CrewRoomRemoveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The room.
+  """
+  roomId: ID!
+}
+
+"""
+Autogenerated return type of CrewRoomRemove.
+"""
+type CrewRoomRemovePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event's crew, after.
+  """
+  crew: EventCrew
+}
+
+"""
+Autogenerated input type of CrewRoomSave
+"""
+input CrewRoomSaveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event, for a new room.
+  """
+  eventId: ID
+
+  """
+  The role whose crew are in it (a new room needs one): a key, or a name to make
+  one from ("Front of House" becomes front-of-house).
+  """
+  role: String
+
+  """
+  The room to change.
+  """
+  roomId: ID
+
+  """
+  The stages at the venue whose lineup it shows, replacing those linked.
+  """
+  stageZoneIds: [ID!]
+
+  """
+  What to call it ("AV").
+  """
+  title: String
+}
+
+"""
+Autogenerated return type of CrewRoomSave.
+"""
+type CrewRoomSavePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event's crew, after.
+  """
+  crew: EventCrew
+
+  """
+  The room.
+  """
+  room: Room
+}
+
+"""
+A scanned crew code (volunteer mode, doc/EVENT_PASSES.md): who it is and what to do next.
+"""
+type CrewScan {
+  """
+  Whether this scan checked them in.
+  """
+  firstScan: Boolean!
+
+  """
+  Whether to look at their physical ID now: it hasn't been checked in person yet. Then confirmCrewIdCheck.
+  """
+  idCheckNeeded: Boolean!
+
+  """
+  Who it is; null when unknown.
+  """
+  member: EventCrewMember
+
+  """
+  What it found.
+  """
+  result: CrewScanResult!
+}
+
+"""
+What scanning a crew code found (volunteer mode, doc/EVENT_PASSES.md).
+"""
+enum CrewScanResult {
+  """
+  Their code, but an old one: a screenshot. Ask them to open it.
+  """
+  EXPIRED
+
+  """
+  On the crew, but not approved (yet).
+  """
+  NOT_APPROVED
+
+  """
+  On this event's crew and approved. The first scan checks them in.
+  """
+  OK
+
+  """
+  Not on this event's crew.
+  """
+  UNKNOWN
+
+  """
+  Not a crew code.
+  """
+  UNREADABLE
+}
+
+"""
+Autogenerated input type of CrewShiftAssign
+"""
+input CrewShiftAssignInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The crew member.
+  """
+  memberId: ID!
+
+  """
+  true puts them on it, false takes them off.
+  """
+  on: Boolean!
+
+  """
+  The shift.
+  """
+  shiftId: ID!
+}
+
+"""
+Autogenerated return type of CrewShiftAssign.
+"""
+type CrewShiftAssignPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event's crew, after.
+  """
+  crew: EventCrew
+
+  """
+  The shift, after.
+  """
+  shift: EventCrewShift
+}
+
+"""
+Autogenerated input type of CrewShiftRemove
+"""
+input CrewShiftRemoveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The shift.
+  """
+  shiftId: ID!
+}
+
+"""
+Autogenerated return type of CrewShiftRemove.
+"""
+type CrewShiftRemovePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event's crew, after.
+  """
+  crew: EventCrew
+}
+
+"""
+Autogenerated input type of CrewShiftSave
+"""
+input CrewShiftSaveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  When it ends.
+  """
+  endsAt: ISO8601DateTime
+
+  """
+  The event, for a new shift.
+  """
+  eventId: ID
+
+  """
+  How many people it needs (1 when left out).
+  """
+  needed: Int
+
+  """
+  The role whose crew work it (a new shift needs one).
+  """
+  role: String
+
+  """
+  The shift to change.
+  """
+  shiftId: ID
+
+  """
+  The stage or area it is at; blank for none.
+  """
+  stageZoneId: ID
+
+  """
+  When it starts.
+  """
+  startsAt: ISO8601DateTime
+
+  """
+  What it is ("Gate 3 wristbands").
+  """
+  title: String
+}
+
+"""
+Autogenerated return type of CrewShiftSave.
+"""
+type CrewShiftSavePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event's crew, after.
+  """
+  crew: EventCrew
+
+  """
+  The shift.
+  """
+  shift: EventCrewShift
+}
+
+"""
+Autogenerated input type of CrewShiftSignUp
+"""
+input CrewShiftSignUpInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  true signs up, false signs off.
+  """
+  on: Boolean!
+
+  """
+  The shift.
+  """
+  shiftId: ID!
+}
+
+"""
+Autogenerated return type of CrewShiftSignUp.
+"""
+type CrewShiftSignUpPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The shift, after.
+  """
+  shift: EventCrewShift
 }
 
 """
@@ -16627,9 +17147,14 @@ What holds an entitlement (doc/ENTITLEMENTS.md). An audience's flow down to what
 """
 enum EntitlementOwnerKind {
   """
-  An audience (its admins buy for it, in Focus).
+  An audience (its admins buy for it, in Focus or Arbiter).
   """
   AUDIENCE
+
+  """
+  An Arbiter node: a worker device's token (its audience's admins buy it, in Arbiter).
+  """
+  NODE
 
   """
   A talent listing (its owner and managers buy for it, in Backstage).
@@ -16916,6 +17441,78 @@ type EntityLinksDetectPayload {
   Whether matching was queued.
   """
   queued: Boolean!
+}
+
+"""
+An organization's Equipment & Photography add-on (doc/EQUIPMENT_ADDON.md): its
+own Lumière tenant for event photos and its own equipment tenant for gear
+check-out and returns.
+"""
+type EquipmentAddon {
+  """
+  The Backstage subscription that buys it for the organization.
+  """
+  appStoreProductId: String!
+
+  """
+  Whether the organization holds the add-on now.
+  """
+  held: Boolean!
+
+  """
+  Its Lumière tenant's subdomain, once provisioned.
+  """
+  lumiereSubdomain: String
+
+  """
+  Its Lumière tenant (and equipment tenant) id.
+  """
+  lumiereTenantId: ID
+
+  """
+  Its tenants' status: active, past_due, suspended (lapsed) or closed (cancelled); null before it was ever provisioned.
+  """
+  status: String
+}
+
+"""
+Autogenerated input type of EquipmentAddonComp
+"""
+input EquipmentAddonCompInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  When it ends; none if left out.
+  """
+  expiresAt: ISO8601DateTime
+
+  """
+  Why, for the record.
+  """
+  note: String
+
+  """
+  The organization.
+  """
+  personId: ID!
+}
+
+"""
+Autogenerated return type of EquipmentAddonComp.
+"""
+type EquipmentAddonCompPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The organization's add-on, after.
+  """
+  equipmentAddon: EquipmentAddon
 }
 
 """
@@ -17318,6 +17915,17 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   credits: [Credit!]!
 
   """
+  Its crew and crew rooms (doc/EVENT_PASSES.md). Null without a large-event pass, or for anyone who may not manage it.
+  """
+  crew: EventCrew @endpoint(in: [STAFF])
+
+  """
+  Its crew rooms the signed-in user is in, once it has a large-event pass
+  (doc/EVENT_PASSES.md): one per role, holding its organizers and the crew with that role.
+  """
+  crewRooms: [Room!]! @endpoint(in: [STAFF])
+
+  """
   Description of the event.
   """
   description: String
@@ -17326,6 +17934,11 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   When the event ends.
   """
   endAt: ISO8601DateTime
+
+  """
+  The large-event pass redeemed on it (doc/EVENT_PASSES.md). Null when it has none, or for anyone who may not manage it.
+  """
+  eventPass: EventPass @endpoint(in: [STAFF])
 
   """
   The recurring series it is an occurrence of.
@@ -17370,6 +17983,17 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   locale: Locale
 
   """
+  Its multi-day pass (buyMultiDayPass): every night of it at every venue taking part. Null when it has none.
+  """
+  multiDayPass: MultiDayPass
+
+  """
+  The signed-in user on its crew (volunteer mode, doc/EVENT_PASSES.md): roles,
+  standing, crew code secret and shifts. Null when not on it.
+  """
+  myCrew: EventCrewMember @endpoint(in: [STAFF])
+
+  """
   The display name: the override when one is set, otherwise the name.
   """
   name: String
@@ -17383,6 +18007,13 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   The series date it stands for, even when it's been moved.
   """
   occurrenceOn: ISO8601Date
+
+  """
+  The shifts the signed-in user may sign up for (signUpForCrewShift): those of
+  the roles they hold, approved, that haven't ended, soonest first, theirs and
+  full ones included.
+  """
+  openCrewShifts: [EventCrewShift!]! @endpoint(in: [STAFF])
 
   """
   Display ordering value.
@@ -17932,6 +18563,296 @@ type EventCreatePayload {
 }
 
 """
+An event's crew and crew rooms, once it has a large-event pass
+(doc/EVENT_PASSES.md): the people working it with their roles, a room per role,
+and the roles to offer.
+"""
+type EventCrew {
+  """
+  The code people join it with in Backstage (/v1/crew/:code), asking for joinRole; null when closed.
+  """
+  joinCode: String
+
+  """
+  The role someone joining with the code asks for.
+  """
+  joinRole: String
+
+  """
+  Everyone on it or asking to be, applied first, then by name.
+  """
+  members: [EventCrewMember!]!
+
+  """
+  The roles to offer: suggested ones, those its rooms are for and those its crew hold.
+  """
+  roles: [EventCrewRole!]!
+
+  """
+  Its crew rooms, suggested ones first.
+  """
+  rooms: [Room!]!
+
+  """
+  Its shifts, soonest first.
+  """
+  shifts: [EventCrewShift!]!
+}
+
+"""
+Someone working an event with a large-event pass, with their roles (doc/EVENT_PASSES.md). Work rooms show full names.
+"""
+type EventCrewMember {
+  """
+  Their picture.
+  """
+  avatarUrl: PhotoURL
+
+  """
+  When their crew code was first scanned at the event.
+  """
+  checkedInAt: ISO8601DateTime
+
+  """
+  When they joined or applied.
+  """
+  createdAt: ISO8601DateTime!
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  Whether staff have looked at their physical ID in person. Nothing from the ID is kept.
+  """
+  idChecked: Boolean!
+
+  """
+  Their full name.
+  """
+  name: String
+
+  """
+  Signs their rotating crew code (HMV1, the cover pass scheme): only for
+  themselves, so Backstage shows the code with no signal.
+  """
+  passSecret: String
+
+  """
+  Their role keys (ops, av, bar, safety, volunteer, vip, ...).
+  """
+  roles: [String!]!
+
+  """
+  The shifts they are on, soonest first.
+  """
+  shifts: [EventCrewShift!]!
+
+  """
+  Where they stand.
+  """
+  status: EventCrewMemberStatus!
+
+  """
+  Their job in their own words ("Stage manager").
+  """
+  title: String
+
+  """
+  Their user's UUID.
+  """
+  userId: ID!
+}
+
+"""
+Autogenerated input type of EventCrewMemberRemove
+"""
+input EventCrewMemberRemoveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The crew member.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of EventCrewMemberRemove.
+"""
+type EventCrewMemberRemovePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event's crew, after.
+  """
+  crew: EventCrew
+}
+
+"""
+Autogenerated input type of EventCrewMemberSave
+"""
+input EventCrewMemberSaveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event.
+  """
+  eventId: ID!
+
+  """
+  Their roles, replacing what they had.
+  """
+  roles: [String!]
+
+  """
+  Their standing: APPROVED when left out for someone new.
+  """
+  status: EventCrewMemberStatus
+
+  """
+  Their job in their own words.
+  """
+  title: String
+
+  """
+  Who.
+  """
+  userId: ID!
+}
+
+"""
+Autogenerated return type of EventCrewMemberSave.
+"""
+type EventCrewMemberSavePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event's crew, after.
+  """
+  crew: EventCrew
+
+  """
+  Them, after.
+  """
+  member: EventCrewMember
+}
+
+"""
+Where someone stands on an event's crew (doc/EVENT_PASSES.md).
+"""
+enum EventCrewMemberStatus {
+  """
+  Asked to join; in no room yet.
+  """
+  APPLIED
+
+  """
+  On the crew: in the rooms of their roles.
+  """
+  APPROVED
+
+  """
+  Turned down.
+  """
+  DECLINED
+
+  """
+  Taken off the crew.
+  """
+  REMOVED
+}
+
+"""
+A role on an event's crew (doc/EVENT_PASSES.md): suggested, or the organizer's own.
+"""
+type EventCrewRole {
+  """
+  Its key (av, ops, front-of-house, ...).
+  """
+  key: String!
+
+  """
+  How many approved crew hold it.
+  """
+  memberCount: Int!
+
+  """
+  What to call it: its room's title, or a suggested name.
+  """
+  name: String!
+
+  """
+  Whether AudienceKit suggests it.
+  """
+  suggested: Boolean!
+}
+
+"""
+A shift on an event's crew (volunteer mode, doc/EVENT_PASSES.md): a role's
+people at a stage or area for a while. Crew holding the role sign up; the
+organizer assigns anyone on the crew.
+"""
+type EventCrewShift {
+  """
+  When it ends.
+  """
+  endsAt: ISO8601DateTime!
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  Who is on it.
+  """
+  members: [EventCrewMember!]!
+
+  """
+  How many people it needs.
+  """
+  needed: Int!
+
+  """
+  How many more it needs.
+  """
+  openSpots: Int!
+
+  """
+  The role whose crew work it.
+  """
+  role: String!
+
+  """
+  The stage or area it is at.
+  """
+  stageZone: StageZone
+
+  """
+  When it starts.
+  """
+  startsAt: ISO8601DateTime!
+
+  """
+  What it is ("Gate 3 wristbands").
+  """
+  title: String
+}
+
+"""
 Autogenerated input type of EventDelete
 """
 input EventDeleteInput {
@@ -18318,6 +19239,404 @@ type EventLocaleCounts {
   Both together.
   """
   total: Int!
+}
+
+"""
+A large-event pass an organization bought (doc/EVENT_PASSES.md): unspent until
+redeemed on one of its events, where it raises the attendee cap and unlocks
+stages, screens, ads and logistics.
+"""
+type EventPass {
+  """
+  How many people an event with it holds.
+  """
+  attendeeCap: Int!
+
+  """
+  When it was bought or granted.
+  """
+  createdAt: ISO8601DateTime!
+
+  """
+  The event it is redeemed on.
+  """
+  event: Event
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  The organization that owns it.
+  """
+  personId: ID!
+
+  """
+  What was paid, in US cents; null for a grant.
+  """
+  priceCents: Int
+
+  """
+  When it went on its event.
+  """
+  redeemedAt: ISO8601DateTime
+
+  """
+  Whether it can come back off its event (releaseEventPass): until the event starts.
+  """
+  releasable: Boolean!
+
+  """
+  app_store, stripe or comp.
+  """
+  source: String!
+
+  """
+  Where it is.
+  """
+  status: EventPassStatus!
+
+  """
+  Its tier.
+  """
+  tier: EventPassTier!
+}
+
+"""
+An organization's large-event passes (doc/EVENT_PASSES.md): those it holds, the
+tiers on sale and what an event without one holds.
+"""
+type EventPassAccount {
+  """
+  How many people an event without a pass holds.
+  """
+  freeCap: Int!
+
+  """
+  The tiers on sale, smallest first.
+  """
+  offers: [EventPassOffer!]!
+
+  """
+  Its passes, unspent first, then redeemed, newest first (not unpaid checkouts or refunded ones).
+  """
+  passes: [EventPass!]!
+
+  """
+  The organization.
+  """
+  personId: ID!
+
+  """
+  How many it can redeem now.
+  """
+  unspentCount: Int!
+}
+
+"""
+Autogenerated input type of EventPassCheckoutStart
+"""
+input EventPassCheckoutStartInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The organization to buy it for.
+  """
+  personId: ID!
+
+  """
+  Where Checkout comes back to: a web address, or the app's own link.
+  """
+  returnUrl: String
+
+  """
+  Which tier.
+  """
+  tier: EventPassTier!
+}
+
+"""
+Autogenerated return type of EventPassCheckoutStart.
+"""
+type EventPassCheckoutStartPayload {
+  """
+  Where to pay.
+  """
+  checkoutUrl: String
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The pass.
+  """
+  eventPass: EventPass
+
+  """
+  The organization's passes, after.
+  """
+  eventPasses: EventPassAccount
+}
+
+"""
+Autogenerated input type of EventPassComp
+"""
+input EventPassCompInput {
+  """
+  How many people it holds: required for CUSTOM, else the tier's.
+  """
+  attendeeCap: Int
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  Why, for the record.
+  """
+  note: String
+
+  """
+  The organization.
+  """
+  personId: ID!
+
+  """
+  Which tier.
+  """
+  tier: EventPassTier!
+}
+
+"""
+Autogenerated return type of EventPassComp.
+"""
+type EventPassCompPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The pass.
+  """
+  eventPass: EventPass
+
+  """
+  The organization's passes, after.
+  """
+  eventPasses: EventPassAccount
+}
+
+"""
+A large-event pass tier on sale (doc/EVENT_PASSES.md): flat per event up to four days long.
+"""
+type EventPassOffer {
+  """
+  How many people an event with it holds.
+  """
+  attendeeCap: Int!
+
+  """
+  Its price, in US cents, the same in the app and on the web.
+  """
+  priceCents: Int!
+
+  """
+  The Backstage App Store consumable to buy, or null when it is sold on the web only (startEventPassCheckout).
+  """
+  productId: ID
+
+  """
+  Which tier.
+  """
+  tier: EventPassTier!
+
+  """
+  Whether it is sold on the web (startEventPassCheckout).
+  """
+  web: Boolean!
+}
+
+"""
+Autogenerated input type of EventPassPurchaseRecord
+"""
+input EventPassPurchaseRecordInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The organization it was bought for.
+  """
+  personId: ID!
+
+  """
+  The App Store transaction's JWS.
+  """
+  signedTransaction: String!
+}
+
+"""
+Autogenerated return type of EventPassPurchaseRecord.
+"""
+type EventPassPurchaseRecordPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The pass.
+  """
+  eventPass: EventPass
+
+  """
+  The organization's passes, after.
+  """
+  eventPasses: EventPassAccount
+}
+
+"""
+Autogenerated input type of EventPassRedeem
+"""
+input EventPassRedeemInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event.
+  """
+  eventId: ID!
+
+  """
+  The pass.
+  """
+  passId: ID!
+}
+
+"""
+Autogenerated return type of EventPassRedeem.
+"""
+type EventPassRedeemPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event, to read its rsvp { capacity } again.
+  """
+  event: Event
+
+  """
+  The pass.
+  """
+  eventPass: EventPass
+
+  """
+  The organization's passes, after.
+  """
+  eventPasses: EventPassAccount
+}
+
+"""
+Autogenerated input type of EventPassRelease
+"""
+input EventPassReleaseInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The pass.
+  """
+  passId: ID!
+}
+
+"""
+Autogenerated return type of EventPassRelease.
+"""
+type EventPassReleasePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event it came off.
+  """
+  event: Event
+
+  """
+  The pass.
+  """
+  eventPass: EventPass
+
+  """
+  The organization's passes, after.
+  """
+  eventPasses: EventPassAccount
+}
+
+"""
+Where a large-event pass is (doc/EVENT_PASSES.md).
+"""
+enum EventPassStatus {
+  """
+  A web checkout not paid yet.
+  """
+  AWAITING_PAYMENT
+
+  """
+  On its event.
+  """
+  REDEEMED
+
+  """
+  Refunded: no longer usable.
+  """
+  REVOKED
+
+  """
+  Paid for, on no event: ready to redeem.
+  """
+  UNSPENT
+}
+
+"""
+A large-event pass tier, by how many people the event holds (doc/EVENT_PASSES.md).
+"""
+enum EventPassTier {
+  """
+  Up to 10,000 people.
+  """
+  CROWD_10K
+
+  """
+  Up to 1,000 people.
+  """
+  CROWD_1K
+
+  """
+  Up to 5,000 people.
+  """
+  CROWD_5K
+
+  """
+  Over 10,000 people: its own cap under a negotiated agreement, granted by AudienceKit ("talk to us").
+  """
+  CUSTOM
 }
 
 """
@@ -18995,6 +20314,13 @@ type EventRSVP implements IEventRSVP {
   ): EventAttendeeConnection! @requires(permissions: ["rsvp:read:self", "rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
 
   """
+  How many people it holds: the free cap, or its large-event pass's tier
+  (doc/EVENT_PASSES.md). A new ATTENDING answer is refused once it is full;
+  ticket holders and the listing are never limited.
+  """
+  capacity: Int!
+
+  """
   How many are going.
   """
   count: Int!
@@ -19003,6 +20329,11 @@ type EventRSVP implements IEventRSVP {
   How many are going, interested and holding tickets. Its staff only.
   """
   counts: RSVPCounts @requires(permissions: ["rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
+
+  """
+  Whether everyone it holds is going (count reached capacity).
+  """
+  full: Boolean!
 
   """
   The signed-in user's answer: ATTENDING when they hold a ticket, UNSURE when signed out.
@@ -24011,6 +25342,13 @@ interface IEventRSVP @mixin(extensionKey: "rsvp", field: "rsvp", null: false, on
   ): EventAttendeeConnection! @requires(permissions: ["rsvp:read:self", "rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
 
   """
+  How many people it holds: the free cap, or its large-event pass's tier
+  (doc/EVENT_PASSES.md). A new ATTENDING answer is refused once it is full;
+  ticket holders and the listing are never limited.
+  """
+  capacity: Int!
+
+  """
   How many are going.
   """
   count: Int!
@@ -24019,6 +25357,11 @@ interface IEventRSVP @mixin(extensionKey: "rsvp", field: "rsvp", null: false, on
   How many are going, interested and holding tickets. Its staff only.
   """
   counts: RSVPCounts @requires(permissions: ["rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
+
+  """
+  Whether everyone it holds is going (count reached capacity).
+  """
+  full: Boolean!
 
   """
   The signed-in user's answer: ATTENDING when they hold a ticket, UNSURE when signed out.
@@ -26443,9 +27786,19 @@ log and shows it to law enforcement on request.
 """
 type IdCheckPolicy {
   """
+  Whether the venue may keep each guest's age for the visit (Venue.doorIdKeepsAge; Arizona, A.R.S. 4-241(I)(2)).
+  """
+  ageOptIn: Boolean!
+
+  """
   The law it follows, e.g. "Utah Code 32B-1-407".
   """
   citation: String
+
+  """
+  Whether the state treats a valid scan relied on in good faith as a defence; the log of results is the proof.
+  """
+  defense: Boolean!
 
   """
   The age a check must show.
@@ -26453,9 +27806,37 @@ type IdCheckPolicy {
   drinkingAge: Int!
 
   """
+  Whether the venue checks IDs at its door (Venue.doorIdChecks). When false,
+  Velvet hides the ID tools and the API refuses ID checks there.
+  """
+  enabled: Boolean!
+
+  """
   The state or province, e.g. "UT"; null when unknown.
   """
   jurisdiction: String
+
+  """
+  Whether the log keeps each guest's age (Utah by law, or where the venue turned doorIdKeepsAge on).
+  """
+  keepsAge: Boolean!
+
+  """
+  Whether the log keeps the card's details (name, birth date, expiry, gender,
+  issuer; Utah, by law) or only whether it passed (everywhere else).
+  """
+  keepsDetails: Boolean!
+
+  """
+  What the door must tell guests: NONE, SIGN (post noticeText at the door, e.g.
+  Nebraska) or CONSENT (ask the guest before scanning, e.g. Georgia).
+  """
+  notice: String!
+
+  """
+  The sign to post, or what to ask, when notice is not NONE.
+  """
+  noticeText: String
 
   """
   How long the log keeps a check before deleting it.
@@ -33412,6 +34793,146 @@ input MoneyInput {
 }
 
 """
+An event's multi-day pass: good for each of its nights at the door of every venue taking part.
+"""
+type MultiDayPass {
+  """
+  What the event gets for one pass.
+  """
+  amount: Money!
+
+  """
+  The Hot Mess fee.
+  """
+  fee: Money!
+
+  """
+  Its first night.
+  """
+  firstNight: ISO8601Date!
+
+  """
+  Its last night.
+  """
+  lastNight: ISO8601Date!
+
+  """
+  How many nights it covers.
+  """
+  nights: Int!
+
+  """
+  Whether the apps can take the payment.
+  """
+  payable: Boolean!
+
+  """
+  What the buyer pays, all in.
+  """
+  total: Money!
+
+  """
+  The venues whose doors take it: the event's own and those of the events under it.
+  """
+  venues: [Venue!]!
+}
+
+"""
+Autogenerated input type of MultiDayPassBuy
+"""
+input MultiDayPassBuyInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event.
+  """
+  eventId: ID!
+}
+
+"""
+Autogenerated return type of MultiDayPassBuy.
+"""
+type MultiDayPassBuyPayload {
+  """
+  The pass, pending until the payment succeeds.
+  """
+  admission: Admission!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  Stripe: for the payment sheet. Null once it's paid.
+  """
+  paymentIntentClientSecret: String
+
+  """
+  The provider serving this record.
+  """
+  provider: PaymentProvider!
+
+  """
+  Stripe: the audience's publishable key.
+  """
+  publishableKey: String
+
+  """
+  Square: the audience's application ID.
+  """
+  squareApplicationId: String
+
+  """
+  Square: the venue's location that gets paid.
+  """
+  squareLocationId: String
+
+  """
+  Stripe: the venue's account, for the payment sheet.
+  """
+  stripeAccountId: String
+}
+
+"""
+Autogenerated input type of MultiDayPassSet
+"""
+input MultiDayPassSetInput {
+  """
+  What the event gets for one pass.
+  """
+  amount: MoneyInput
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event.
+  """
+  eventId: ID!
+}
+
+"""
+Autogenerated return type of MultiDayPassSet.
+"""
+type MultiDayPassSetPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event, with its multiDayPass.
+  """
+  event: Event!
+}
+
+"""
 A public performance license a venue holds for the music it plays: from a rights
 organization, or through its music service. The venue's own record; AudienceKit
 doesn't check it with the licensor.
@@ -33791,7 +35312,7 @@ type Mutation {
     Parameters for SafetyAlertAcknowledge
     """
     input: SafetyAlertAcknowledgeInput!
-  ): SafetyAlertAcknowledgePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"])
+  ): SafetyAlertAcknowledgePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"])
 
   """
   Adds an App Review code that signs in as its own test account (AppReviewCode),
@@ -33991,7 +35512,7 @@ type Mutation {
     Parameters for SocialPostApprove
     """
     input: SocialPostApproveInput!
-  ): SocialPostApprovePayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialPostApprovePayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Approves a device showing a pairing code, signing it in to this venue with these permissions.
@@ -34002,6 +35523,18 @@ type Mutation {
     """
     input: VenueDevicePairingApproveInput!
   ): VenueDevicePairingApprovePayload @requires(permissions: ["venues:admin:mine", "venues:admin:venue"])
+
+  """
+  Puts someone on the event's crew on a shift, or takes them off it (volunteer
+  mode, doc/EVENT_PASSES.md). The organizer may put anyone on the crew on any
+  shift, over its count.
+  """
+  assignCrewShift(
+    """
+    Parameters for CrewShiftAssign
+    """
+    input: CrewShiftAssignInput!
+  ): CrewShiftAssignPayload @requires(permissions: ["events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
 
   """
   Kicks a member and keeps them out: they can't sign in on the audience or chat in its venues until unbanned.
@@ -34024,6 +35557,19 @@ type Mutation {
     """
     input: BlockedUserAddInput!
   ): BlockedUserAddPayload @requires(permissions: ["users:write:self"])
+
+  """
+  Books a network ad at venues that carry them (a slide on their Velvet screens,
+  a card on their Tonight pages, or both) for whole weeks, paid with promotion
+  credit. Priced per venue-week, never by views or taps. Waits for AudienceKit's
+  review; host venues earn half once approved.
+  """
+  bookNetworkAd(
+    """
+    Parameters for NetworkAdBook
+    """
+    input: NetworkAdBookInput!
+  ): NetworkAdBookPayload @requires(permissions: ["venues:admin:mine", "people:write:mine", "audience:write:*"]) @endpoint(in: [STAFF])
 
   """
   Books a venue, or an event at one, as a promoted card in its city for a run of
@@ -34066,6 +35612,18 @@ type Mutation {
   ): CoverBuyPayload @requires(permissions: ["cover:write:self"]) @appClip(clips: ["HOT_MESS"])
 
   """
+  Starts paying for an event's multi-day pass, through its venue's provider, as
+  buyCover does: Stripe, finish with the payment sheet and call confirmCover;
+  Square, call payCover with a token. Asking again returns the same pass.
+  """
+  buyMultiDayPass(
+    """
+    Parameters for MultiDayPassBuy
+    """
+    input: MultiDayPassBuyInput!
+  ): MultiDayPassBuyPayload @requires(permissions: ["cover:write:self"])
+
+  """
   Cancels a pairing at any point: neither of you sees the other from then on.
   Cancelling your pairing takes you out of Quickie for tonight (your partner
   looks for someone new); a bonus topic just ends.
@@ -34106,7 +35664,7 @@ type Mutation {
     Parameters for SocialPostCancel
     """
     input: SocialPostCancelInput!
-  ): SocialPostCancelPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialPostCancelPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Sells tonight's cover to a walk-in on a card reader at the venue's door,
@@ -34208,7 +35766,31 @@ type Mutation {
     Parameters for SafetyAlertClose
     """
     input: SafetyAlertCloseInput!
-  ): SafetyAlertClosePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"])
+  ): SafetyAlertClosePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"])
+
+  """
+  Gives an organization the Equipment & Photography add-on
+  (doc/EQUIPMENT_ADDON.md), e.g. as part of a negotiated large-event deal, and
+  provisions its Lumière and equipment tenants. AudienceKit's admins only.
+  """
+  compEquipmentAddon(
+    """
+    Parameters for EquipmentAddonComp
+    """
+    input: EquipmentAddonCompInput!
+  ): EquipmentAddonCompPayload @requires(permissions: ["users:write:self"]) @endpoint(in: [STAFF])
+
+  """
+  Gives an organization a large-event pass (doc/EVENT_PASSES.md): a tier on
+  sale, or CUSTOM with its own attendee cap for events above the largest tier
+  ("talk to us"). AudienceKit's admins only.
+  """
+  compEventPass(
+    """
+    Parameters for EventPassComp
+    """
+    input: EventPassCompInput!
+  ): EventPassCompPayload @requires(permissions: ["users:write:self", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
 
   """
   Answers work this worker holds the lease on: a probability per option, the
@@ -34231,6 +35813,19 @@ type Mutation {
     """
     input: CoverConfirmInput!
   ): CoverConfirmPayload @requires(permissions: ["cover:write:self"]) @appClip(clips: ["HOT_MESS"])
+
+  """
+  Records that you looked at a crew member's physical ID in person and it
+  matched their name and photo (volunteer mode, doc/EVENT_PASSES.md). Records
+  who checked and when; nothing from the ID is kept. The event's managers and
+  its ops and safety crew.
+  """
+  confirmCrewIdCheck(
+    """
+    Parameters for CrewIdCheckConfirm
+    """
+    input: CrewIdCheckConfirmInput!
+  ): CrewIdCheckConfirmPayload @requires(permissions: ["events:write:self"]) @endpoint(in: [STAFF])
 
   """
   Checks a tip payment with its provider after the app finishes paying, before the webhook arrives.
@@ -34318,7 +35913,7 @@ type Mutation {
     Parameters for SocialBlueskyConnect
     """
     input: SocialBlueskyConnectInput!
-  ): SocialBlueskyConnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialBlueskyConnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Connects a personal Facebook profile, which Facebook doesn’t let apps post to,
@@ -34331,7 +35926,7 @@ type Mutation {
     Parameters for SocialByHandConnect
     """
     input: SocialByHandConnectInput!
-  ): SocialByHandConnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialByHandConnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Connects a Facebook Page, and the Instagram account linked to it, for posting
@@ -34346,7 +35941,7 @@ type Mutation {
     Parameters for SocialFacebookConnect
     """
     input: SocialFacebookConnectInput!
-  ): SocialFacebookConnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialFacebookConnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Connects an Instagram professional account for posting as it with Instagram’s
@@ -34360,7 +35955,7 @@ type Mutation {
     Parameters for SocialInstagramConnect
     """
     input: SocialInstagramConnectInput!
-  ): SocialInstagramConnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialInstagramConnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Starts connecting the audience's Spotify account, which reads nights'
@@ -34676,7 +36271,7 @@ type Mutation {
     Parameters for SocialPostCreate
     """
     input: SocialPostCreateInput!
-  ): SocialPostCreatePayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialPostCreatePayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Puts someone on a show's support staff: person X in role Y, e.g. Rick Mark on
@@ -35057,7 +36652,7 @@ type Mutation {
     Parameters for SocialAutopostPlanDelete
     """
     input: SocialAutopostPlanDeleteInput!
-  ): SocialAutopostPlanDeletePayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialAutopostPlanDeletePayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Takes someone off a show's support staff.
@@ -35231,7 +36826,7 @@ type Mutation {
     Parameters for SocialAccountDisconnect
     """
     input: SocialAccountDisconnectInput!
-  ): SocialAccountDisconnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialAccountDisconnectPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Disconnects the audience's Spotify account and forgets its tokens. Nights'
@@ -35371,7 +36966,7 @@ type Mutation {
     Parameters for SafetyAlertBridgeEnd
     """
     input: SafetyAlertBridgeEndInput!
-  ): SafetyAlertBridgeEndPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  ): SafetyAlertBridgeEndPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Ends the signed-in user's ping.
@@ -35583,7 +37178,7 @@ type Mutation {
     Parameters for SafetyAlertHold
     """
     input: SafetyAlertHoldInput!
-  ): SafetyAlertHoldPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  ): SafetyAlertHoldPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Identifies the signed-in user with one of the audience's tribes, or changes
@@ -35717,7 +37312,7 @@ type Mutation {
     Parameters for SafetyAlertBridgeJoin
     """
     input: SafetyAlertBridgeJoinInput!
-  ): SafetyAlertBridgeJoinPayload @requires(permissions: ["users:write:self", "chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"])
+  ): SafetyAlertBridgeJoinPayload @requires(permissions: ["users:write:self", "chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"])
 
   """
   Opts in to Quickie at a venue for tonight (only while the app places you
@@ -35752,7 +37347,7 @@ type Mutation {
     Parameters for SafetyAlertCounselorJoin
     """
     input: SafetyAlertCounselorJoinInput!
-  ): SafetyAlertCounselorJoinPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  ): SafetyAlertCounselorJoinPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Signs a member out of the audience everywhere and drops them from any chat they have open. They can sign in again.
@@ -36155,6 +37750,19 @@ type Mutation {
   ): CardViewsRecordPayload @requires(permissions: ["users:write:self"])
 
   """
+  Records a large-event pass bought in Backstage (doc/EVENT_PASSES.md): a
+  consumable from eventPasses.offers, bought with the organization's ID as its
+  appAccountToken. Send the transaction's JWS (Transaction.jwsRepresentation).
+  Each purchase adds one unspent pass, however often it is sent.
+  """
+  recordEventPassPurchase(
+    """
+    Parameters for EventPassPurchaseRecord
+    """
+    input: EventPassPurchaseRecordInput!
+  ): EventPassPurchaseRecordPayload @requires(permissions: ["users:write:self", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
   Logs an ID the door couldn't scan (a passport, a foreign licence, a worn
   barcode), typed in by hand: its kind, number, expiry, name and birth date, as
   Utah requires (R82-4-101(3)(b)).
@@ -36182,9 +37790,10 @@ type Mutation {
   (doc/ENTITLEMENTS.md): the transaction's JWS (Transaction.jwsRepresentation),
   bought with the owner's ID as its appAccountToken. The API checks Apple's
   signature and that the product is sold for that kind of owner (an audience
-  plan in Focus, social posting in Backstage, Velvet in Velvet), then answers
-  the entitlement it grants. An audience is bought for by its admins, a person
-  by those who manage the listing, a venue by its owner and managers, a user by themselves.
+  plan in Focus, social posting in Backstage, Velvet in Velvet, an AI node in
+  Arbiter), then answers the entitlement it grants. An audience or an Arbiter
+  node is bought for by the audience's admins, a person by those who manage the
+  listing, a venue by its owner and managers, a user by themselves.
   """
   recordStorePurchase(
     """
@@ -36206,6 +37815,19 @@ type Mutation {
     """
     input: VenueStorePurchaseRecordInput!
   ): VenueStorePurchaseRecordPayload @requires(permissions: ["venues:read:mine"]) @endpoint(in: [STAFF])
+
+  """
+  Puts an unspent large-event pass on one of the organization's events
+  (doc/EVENT_PASSES.md): one it owns or is billed on as organizer, co-presenter
+  or host, top-level, not over, up to four days long, with no pass yet. Its
+  attendee cap rises to the pass's tier.
+  """
+  redeemEventPass(
+    """
+    Parameters for EventPassRedeem
+    """
+    input: EventPassRedeemInput!
+  ): EventPassRedeemPayload @requires(permissions: ["users:write:self", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
 
   """
   Asks the age check company how the check they are waiting on went, for an app
@@ -36310,6 +37932,17 @@ type Mutation {
   ): VenueDisplayRegisterPayload @requires(permissions: ["venues:read:venue"]) @endpoint(in: [STAFF])
 
   """
+  Takes a large-event pass back off its event, unspent again, until the event
+  starts (doc/EVENT_PASSES.md). People already going stay going.
+  """
+  releaseEventPass(
+    """
+    Parameters for EventPassRelease
+    """
+    input: EventPassReleaseInput!
+  ): EventPassReleasePayload @requires(permissions: ["users:write:self", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
   Sends your open safety alert again: staff on shift hear it again, and the venue's managers too. At most every 30 seconds.
   """
   remindSafetyAlert(
@@ -36362,6 +37995,36 @@ type Mutation {
     """
     input: ChatPromptRemoveInput!
   ): ChatPromptRemovePayload @requires(permissions: ["events:write:mine", "events:write:my_troupes", "events:write:venue"])
+
+  """
+  Removes an event's crew room with what was said and shared there (doc/EVENT_PASSES.md). The crew keep their roles.
+  """
+  removeCrewRoom(
+    """
+    Parameters for CrewRoomRemove
+    """
+    input: CrewRoomRemoveInput!
+  ): CrewRoomRemovePayload @requires(permissions: ["events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
+  Removes a shift from an event's crew (volunteer mode, doc/EVENT_PASSES.md), and everyone off it.
+  """
+  removeCrewShift(
+    """
+    Parameters for CrewShiftRemove
+    """
+    input: CrewShiftRemoveInput!
+  ): CrewShiftRemovePayload @requires(permissions: ["events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
+  Takes someone off an event's crew (doc/EVENT_PASSES.md): out of every crew room. Kept for the record as REMOVED.
+  """
+  removeEventCrewMember(
+    """
+    Parameters for EventCrewMemberRemove
+    """
+    input: EventCrewMemberRemoveInput!
+  ): EventCrewMemberRemovePayload @requires(permissions: ["events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
 
   """
   Removes a photo you took with the app's camera (addEventPhoto), from every page it was on.
@@ -36507,7 +38170,7 @@ type Mutation {
     Parameters for SafetyAlertStaffRemove
     """
     input: SafetyAlertStaffRemoveInput!
-  ): SafetyAlertStaffRemovePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  ): SafetyAlertStaffRemovePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Takes an image out of a venue's banner images.
@@ -36699,7 +38362,7 @@ type Mutation {
     Parameters for SafetyAlertScreenshotReport
     """
     input: SafetyAlertScreenshotReportInput!
-  ): SafetyAlertScreenshotReportPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  ): SafetyAlertScreenshotReportPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Reports whether this device is inside a venue, for a safety shift that follows the venue's geofence.
@@ -36852,7 +38515,7 @@ type Mutation {
     Parameters for SocialPostRetry
     """
     input: SocialPostRetryInput!
-  ): SocialPostRetryPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialPostRetryPayload @requires(permissions: ["audience:write:*", "venues:write:mine", "venues:write:venue", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Reveals who wrote a line in a venue's chat room, to a licensed crisis
@@ -36879,7 +38542,7 @@ type Mutation {
     Parameters for SafetyAlertPersonReveal
     """
     input: SafetyAlertPersonRevealInput!
-  ): SafetyAlertPersonRevealPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  ): SafetyAlertPersonRevealPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Takes the room's call and shows the answer now, without waiting for voting to
@@ -36919,6 +38582,16 @@ type Mutation {
   ): FlaggedMessageReviewPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*"]) @endpoint(in: [STAFF])
 
   """
+  Approves or rejects a network ad. AudienceKit administrators only.
+  """
+  reviewNetworkAd(
+    """
+    Parameters for NetworkAdReview
+    """
+    input: NetworkAdReviewInput!
+  ): NetworkAdReviewPayload @requires(permissions: ["audience:write:*"]) @endpoint(in: [STAFF])
+
+  """
   Approves a publication's ad waiting in soapbox.adReviewQueue (it runs from its
   first day), or turns it down with a note the publication sees. Turned down,
   the publication can change it and send it again.
@@ -36952,6 +38625,18 @@ type Mutation {
     """
     input: SafetyResponderApplicationReviewInput!
   ): SafetyResponderApplicationReviewPayload @requires(permissions: ["audience:admin:*"]) @endpoint(in: [STAFF])
+
+  """
+  Approves or declines a direct deal for ad space on your venue's screens.
+  Approved, it runs and your venue earns its whole price as promotion credit
+  (the buyer paid AudienceKit's per-screen fee on top); declined, the buyer is refunded.
+  """
+  reviewScreenDeal(
+    """
+    Parameters for ScreenDealReview
+    """
+    input: ScreenDealReviewInput!
+  ): ScreenDealReviewPayload @requires(permissions: ["venues:admin:mine", "audience:write:*"]) @endpoint(in: [STAFF])
 
   """
   Takes back an event granted to a talent listing (grantEventAccess). Whoever may grant it revokes it.
@@ -37006,7 +38691,9 @@ type Mutation {
   """
   Sets the user's RSVP to an event in AudienceKit. It isn't sent to Facebook,
   which no longer lets apps RSVP for people. A ticket holder stays going
-  whatever they answer.
+  whatever they answer. A new ATTENDING answer is refused once the event is full
+  (rsvp.capacity: the free cap, or its large-event pass's tier;
+  doc/EVENT_PASSES.md).
   """
   rsvpEvent(
     """
@@ -37026,7 +38713,7 @@ type Mutation {
     Parameters for SocialAutopostPlanRun
     """
     input: SocialAutopostPlanRunInput!
-  ): SocialAutopostPlanRunPayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialAutopostPlanRunPayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Opens, pauses or closes a persona's ad account: an active one makes it an advertiser.
@@ -37071,6 +38758,30 @@ type Mutation {
   ): CreditSavePayload @requires(permissions: ["audience:write:*"]) @endpoint(in: [STAFF])
 
   """
+  Makes or changes an event's crew room for a role (doc/EVENT_PASSES.md): only
+  the event's organizers and the crew holding that role are in it. Link stages
+  to show their lineup there, e.g. every stage in the AV room. A pass already
+  made the suggested rooms (ops, AV, bar, safety, volunteers, VIP).
+  """
+  saveCrewRoom(
+    """
+    Parameters for CrewRoomSave
+    """
+    input: CrewRoomSaveInput!
+  ): CrewRoomSavePayload @requires(permissions: ["events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
+  Makes or changes a shift on an event's crew (volunteer mode,
+  doc/EVENT_PASSES.md): a role's people at a stage or area for a while.
+  """
+  saveCrewShift(
+    """
+    Parameters for CrewShiftSave
+    """
+    input: CrewShiftSaveInput!
+  ): CrewShiftSavePayload @requires(permissions: ["events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
   Adds a digital flyer for a locale (or the whole audience), or changes one. It
   shows to everyone in the city while it is live; its tone and category follow from its tags.
   """
@@ -37080,6 +38791,18 @@ type Mutation {
     """
     input: DigitalFlyerSaveInput!
   ): DigitalFlyerSavePayload @requires(permissions: ["locales:write:*", "locales:admin:mine"]) @endpoint(in: [STAFF])
+
+  """
+  Puts someone on an event's crew, or changes their roles, title or standing
+  (doc/EVENT_PASSES.md). Approved crew are in the crew room of each of their
+  roles. Those who manage the event, once it has a large-event pass.
+  """
+  saveEventCrewMember(
+    """
+    Parameters for EventCrewMemberSave
+    """
+    input: EventCrewMemberSaveInput!
+  ): EventCrewMemberSavePayload @requires(permissions: ["events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
 
   """
   Adds a song from one of the audience's media titles to its clips, or changes one.
@@ -37262,7 +38985,7 @@ type Mutation {
     Parameters for SocialAutopostPlanSave
     """
     input: SocialAutopostPlanSaveInput!
-  ): SocialAutopostPlanSavePayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): SocialAutopostPlanSavePayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Makes a screen group at a venue (venueId), or changes one (id): its name and
@@ -37335,7 +39058,10 @@ type Mutation {
 
   """
   Checks a pass's QR code at a venue's door. The first scan of a paid pass
-  checks them in; later ones that night are re-entry.
+  checks them in; later ones that night are re-entry. A multi-day pass
+  (MultiDayPasses) works at every venue of its event on each of its nights, and
+  asks for the holder's ID (CHECK_ID) at its first scan each night and when it
+  was just scanned at another venue: scan again with idMatched once the ID matches.
   """
   scanAdmission(
     """
@@ -37343,6 +39069,18 @@ type Mutation {
     """
     input: AdmissionScanInput!
   ): AdmissionScanPayload @requires(permissions: ["cover:write:door", "cover:write:venue"])
+
+  """
+  Scans a crew member's rotating code at the event (volunteer mode,
+  doc/EVENT_PASSES.md): who it is, whether this checked them in, and whether to
+  look at their physical ID now. The event's managers and its ops and safety crew.
+  """
+  scanCrewCode(
+    """
+    Parameters for CrewCodeScan
+    """
+    input: CrewCodeScanInput!
+  ): CrewCodeScanPayload @requires(permissions: ["events:write:self"]) @endpoint(in: [STAFF])
 
   """
   Checks an ID at a venue's door from the barcode on its back (PDF417, as the
@@ -37377,7 +39115,7 @@ type Mutation {
     Parameters for SafetyAlertSee
     """
     input: SafetyAlertSeeInput!
-  ): SafetyAlertSeePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"])
+  ): SafetyAlertSeePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"])
 
   """
   Posts to a venue's or a locale's chat room, as the signed-in admin (STAFF), as
@@ -37483,7 +39221,7 @@ type Mutation {
     Parameters for SafetyAlertMessageSend
     """
     input: SafetyAlertMessageSendInput!
-  ): SafetyAlertMessageSendPayload @requires(permissions: ["users:write:self", "chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"])
+  ): SafetyAlertMessageSendPayload @requires(permissions: ["users:write:self", "chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"])
 
   """
   Selects a linked provider and model for a capability (or, where the capability
@@ -37587,6 +39325,18 @@ type Mutation {
   ): CoverNightSetPayload @requires(permissions: ["cover:write:door"])
 
   """
+  Opens, changes or closes the code people join an event's crew with in
+  Backstage (volunteer mode, doc/EVENT_PASSES.md). Those who join wait as
+  APPLIED until approved with saveEventCrewMember.
+  """
+  setCrewJoinCode(
+    """
+    Parameters for CrewJoinCodeSet
+    """
+    input: CrewJoinCodeSetInput!
+  ): CrewJoinCodeSetPayload @requires(permissions: ["events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
   Sets the audience's own Discord application: its client ID, client secret and
   bot token (Developer Portal: OAuth2 and Bot), stored encrypted. Omitted or
   null arguments keep their value; an empty string clears it. Clearing all three
@@ -37645,6 +39395,19 @@ type Mutation {
     """
     input: MediaPlaylistItemsSetInput!
   ): MediaPlaylistItemsSetPayload @requires(permissions: ["media:write:*"]) @endpoint(in: [STAFF])
+
+  """
+  Sets the price of an event's multi-day pass: one pass for every night of it at
+  the door of every venue taking part (its own and those of the events under
+  it). Leave out amount for none. The event must be the main one and run over
+  more than one night.
+  """
+  setMultiDayPass(
+    """
+    Parameters for MultiDayPassSet
+    """
+    input: MultiDayPassSetInput!
+  ): MultiDayPassSetPayload @requires(permissions: ["events:write:*", "events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
 
   """
   Turns Quickie pushes on or off for the signed-in user: when they are paired,
@@ -37722,6 +39485,16 @@ type Mutation {
     """
     input: PersonVisibilitySetInput!
   ): PersonVisibilitySetPayload @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"])
+
+  """
+  Sets how many people may be on a listing's team; null goes back to the default. The audience's admins only.
+  """
+  setPersonaSeatLimit(
+    """
+    Parameters for PersonaSeatLimitSet
+    """
+    input: PersonaSeatLimitSetInput!
+  ): PersonaSeatLimitSetPayload @requires(permissions: ["audience:admin:*"]) @endpoint(in: [STAFF])
 
   """
   Sets where venues and cities sit on the public rate card: a venue's tier
@@ -37947,7 +39720,7 @@ type Mutation {
     Parameters for SafetyAlertResourceShare
     """
     input: SafetyAlertResourceShareInput!
-  ): SafetyAlertResourceSharePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  ): SafetyAlertResourceSharePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Shares "Need support?" (crisis and support lines) with the guest who sent a
@@ -37958,7 +39731,7 @@ type Mutation {
     Parameters for SafetyAlertSupportShare
     """
     input: SafetyAlertSupportShareInput!
-  ): SafetyAlertSupportSharePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"])
+  ): SafetyAlertSupportSharePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"])
 
   """
   Shows a hidden or reported photo in the apps again.
@@ -38005,6 +39778,18 @@ type Mutation {
     """
     input: PairUpCodeShowInput!
   ): PairUpCodeShowPayload @requires(permissions: ["pair_up:write:self"])
+
+  """
+  Signs the signed-in user up for a shift on their event crew, or off it
+  (volunteer mode, doc/EVENT_PASSES.md): approved crew holding the shift's role,
+  while it has open spots.
+  """
+  signUpForCrewShift(
+    """
+    Parameters for CrewShiftSignUp
+    """
+    input: CrewShiftSignUpInput!
+  ): CrewShiftSignUpPayload @requires(permissions: ["events:write:self"]) @endpoint(in: [STAFF])
 
   """
   Skips the topic for a new one (both accept again), or the partner: both look
@@ -38088,7 +39873,20 @@ type Mutation {
     Parameters for SafetyAlertBridgeStart
     """
     input: SafetyAlertBridgeStartInput!
-  ): SafetyAlertBridgeStartPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  ): SafetyAlertBridgeStartPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
+  Starts paying for a large-event pass on the web (doc/EVENT_PASSES.md): answers
+  a Stripe Checkout URL to open in the browser. The pass is AWAITING_PAYMENT
+  until paid, then UNSPENT. Backstage uses it for tiers with no productId, where
+  it may link out (US storefronts).
+  """
+  startEventPassCheckout(
+    """
+    Parameters for EventPassCheckoutStart
+    """
+    input: EventPassCheckoutStartInput!
+  ): EventPassCheckoutStartPayload @requires(permissions: ["users:write:self", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
 
   """
   Starts a maintenance operation on the worker. On an audience’s endpoint it
@@ -38835,6 +40633,281 @@ type MutationChatView implements IMutationChat {
   What a moderation provider does about the feed.
   """
   moderation: ChatModerationMutations!
+}
+
+"""
+A network ad showing at a venue (doc/NETWORK_ADS.md): a sponsor's slide on its
+Velvet screens or card on its Tonight page, bought by the venue-week. Shown the
+same to everyone there; nothing about the viewer chose it.
+"""
+type NetworkAd {
+  """
+  A line under the headline.
+  """
+  body: String
+
+  """
+  What it's for: venue, event, community, health, employment, small_business, charity.
+  """
+  category: String!
+
+  """
+  What it says.
+  """
+  headline: String!
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  What the picture shows.
+  """
+  imageAlt: String
+
+  """
+  A 16:9 poster; the card is cut from it.
+  """
+  imageUrl: String
+
+  """
+  What to mark it with: "Ad · <sponsor>".
+  """
+  label: String!
+
+  """
+  Where a tap or the poster's QR code goes.
+  """
+  linkUrl: String
+
+  """
+  Who it's from.
+  """
+  sponsorName: String!
+}
+
+"""
+Autogenerated input type of NetworkAdBook
+"""
+input NetworkAdBookInput {
+  """
+  A line under the headline.
+  """
+  body: String
+
+  """
+  What it's for: venue, event, community, health, employment, small_business, charity.
+  """
+  category: String!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  A direct deal with one venue at its own price (Venue.screenDealWeekCents),
+  waiting for that venue to approve it rather than AudienceKit, whatever its
+  screen settings. The venue keeps all of its price; the buyer also pays a flat
+  fee per screen per week.
+  """
+  direct: Boolean
+
+  """
+  Quote it without booking.
+  """
+  dryRun: Boolean
+
+  """
+  Up to 40 characters.
+  """
+  headline: String!
+
+  """
+  What the picture shows, for screen readers.
+  """
+  imageAlt: String
+
+  """
+  A 16:9 poster (1920x1080); the card is cut from it.
+  """
+  imageUrl: String
+
+  """
+  Where a tap or the poster's QR code goes.
+  """
+  linkUrl: String
+
+  """
+  Whose credit pays.
+  """
+  ownerId: ID!
+
+  """
+  A venue or a person.
+  """
+  ownerKind: AdCreditOwnerKind!
+
+  """
+  Who it's from, shown on it.
+  """
+  sponsorName: String!
+
+  """
+  Where it shows.
+  """
+  spot: NetworkAdSpot!
+
+  """
+  Its first night.
+  """
+  startsOn: ISO8601Date!
+
+  """
+  The venues it shows at.
+  """
+  venueIds: [ID!]!
+
+  """
+  How many weeks, 1 to 8.
+  """
+  weeks: Int!
+}
+
+"""
+Autogenerated return type of NetworkAdBook.
+"""
+type NetworkAdBookPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The payer's promotion credit, after booking.
+  """
+  creditBalanceCents: Int!
+
+  """
+  When credit is short, the cheapest pack that covers it.
+  """
+  creditPack: AdCreditPack
+
+  """
+  The ad booked; null on a dry run.
+  """
+  promoPlacement: PromoPlacement
+
+  """
+  What it costs, and anything in the way.
+  """
+  quote: NetworkAdQuote!
+}
+
+"""
+What a network ad costs, and anything in the way.
+"""
+type NetworkAdQuote {
+  """
+  A direct deal: AudienceKit's flat fee, per screen per week, included in priceCents; the venue keeps the rest. 0 otherwise.
+  """
+  feeCents: Int!
+
+  """
+  The total; at least $24, except a direct deal.
+  """
+  priceCents: Int!
+
+  """
+  Why it can't be booked as asked; empty when it can.
+  """
+  problems: [String!]!
+
+  """
+  How many weeks it runs.
+  """
+  weeks: Int!
+}
+
+"""
+Autogenerated input type of NetworkAdReview
+"""
+input NetworkAdReviewInput {
+  """
+  True to approve, false to reject.
+  """
+  approve: Boolean!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The ad.
+  """
+  id: ID!
+
+  """
+  Why, shown to the buyer when rejected.
+  """
+  note: String
+}
+
+"""
+Autogenerated return type of NetworkAdReview.
+"""
+type NetworkAdReviewPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The ad, after the review.
+  """
+  promoPlacement: PromoPlacement!
+}
+
+"""
+Where a network ad shows at a venue (doc/NETWORK_ADS.md), priced per venue-week.
+"""
+enum NetworkAdSpot {
+  """
+  Both, from one creative: $18 a venue-week.
+  """
+  BOTH
+
+  """
+  A card on the venue's Tonight page, after the lineup: $8 a venue-week.
+  """
+  TONIGHT_CARD
+
+  """
+  A full-screen slide in the venue's Velvet screen loop: $12 a venue-week.
+  """
+  VENUE_SCREEN
+}
+
+"""
+Whether a venue carries network ads (doc/NETWORK_ADS.md).
+"""
+enum NetworkAdsSetting {
+  """
+  Ads until it pays for Velvet (or its audience covers it); paying makes it ad-free.
+  """
+  DEFAULT
+
+  """
+  It carries none. A venue that pays for Velvet; otherwise only AudienceKit sets it.
+  """
+  OFF
+
+  """
+  It carries them to earn half of what its spots sell for, as credit.
+  """
+  ON
 }
 
 """
@@ -40469,6 +42542,17 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   donateTarget: DonationTarget
 
   """
+  Its Equipment & Photography add-on (doc/EQUIPMENT_ADDON.md). Those who manage the listing only.
+  """
+  equipmentAddon: EquipmentAddon @requires(permissions: ["people:write:mine", "people:admin:*"]) @endpoint(in: [STAFF])
+
+  """
+  Its large-event passes, bought in Backstage or on the web and redeemed on its
+  events (doc/EVENT_PASSES.md). Those who manage the listing only.
+  """
+  eventPasses: EventPassAccount @requires(permissions: ["people:write:mine", "people:admin:*"]) @endpoint(in: [STAFF])
+
+  """
   The instance's IPersonEvents mixin. Left out of the schema where its module isn't installed.
   """
   events: IPersonEvents!
@@ -40630,6 +42714,17 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   screenBannerUrl: PhotoURL
 
   """
+  How many people may be on its team (PersonaSeats): 3 unless the audience's
+  admins gave it more. People already on a member performer's own team don't take a seat.
+  """
+  seatLimit: Int! @requires(permissions: ["people:write:*", "people:write:mine"]) @endpoint(in: [STAFF])
+
+  """
+  How many seats its invited and active members take.
+  """
+  seatsUsed: Int! @requires(permissions: ["people:write:*", "people:write:mine"]) @endpoint(in: [STAFF])
+
+  """
   Their tags that are tribes you identify with too: in the DNC app, a
   candidate's issues you share, to highlight (never to filter). Only you see
   which you picked; empty when signed out.
@@ -40640,19 +42735,19 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   Its social links on networks AudienceKit can post to, connected or not
   (connectSocialFacebook, connectSocialBluesky). Its managers only; empty for everyone else.
   """
-  socialAccounts: [SocialAccount!]! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  socialAccounts: [SocialAccount!]! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Its automatic post plan in the audience (saveSocialAutopostPlan), if it has one. Its managers only.
   """
-  socialAutopostPlan: SocialAutopostPlan @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  socialAutopostPlan: SocialAutopostPlan @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Whether it holds the social_posting entitlement (Backstage’s $5/month
   subscription), bought for it or held by its audience, which its own managers
   need to plan automatic posts. Its managers only; false for everyone else.
   """
-  socialPostingEntitled: Boolean! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  socialPostingEntitled: Boolean! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Posts it sent or scheduled to its social accounts, newest first. Its managers only.
@@ -40662,7 +42757,7 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
     How many, at most 100.
     """
     limit: Int = 25
-  ): [SocialPost!]! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): [SocialPost!]! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Their own connected Spotify account, which reads the playlists they own on
@@ -42276,6 +44371,11 @@ enum PersonaRole {
   OWNER
 
   """
+  Posts to its connected social accounts, and nothing else: a social media team.
+  """
+  SOCIAL
+
+  """
   In its back of house, as staff.
   """
   STAFF
@@ -42284,6 +44384,41 @@ enum PersonaRole {
   Drafts Soapbox articles for its publication.
   """
   WRITER
+}
+
+"""
+Autogenerated input type of PersonaSeatLimitSet
+"""
+input PersonaSeatLimitSetInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The listing.
+  """
+  personId: ID!
+
+  """
+  Seats on its team, 1 to 500; null for the default.
+  """
+  seatLimit: Int
+}
+
+"""
+Autogenerated return type of PersonaSeatLimitSet.
+"""
+type PersonaSeatLimitSetPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The listing.
+  """
+  person: Person!
 }
 
 """
@@ -44798,6 +46933,11 @@ type PromoPlacement implements IPromoContent {
   citySize: String
 
   """
+  A direct screen deal, answered by the host venue rather than AudienceKit (reviewScreenDeal).
+  """
+  directDeal: Boolean!
+
+  """
   The rate card discount it carries, if any.
   """
   discount: String
@@ -44862,6 +47002,11 @@ type PromoPlacement implements IPromoContent {
   The locales it shows in; empty is everywhere.
   """
   localeIds: [ID!]!
+
+  """
+  A network ad's spot (doc/NETWORK_ADS.md); null for others.
+  """
+  networkSpot: NetworkAdSpot
 
   """
   When its Checkout was paid.
@@ -44953,6 +47098,11 @@ type PromoPlacement implements IPromoContent {
   Tags the viewer's venue or event must carry for it to show; empty is anywhere.
   """
   tagIds: [ID!]!
+
+  """
+  The venues a network ad shows at; empty for others.
+  """
+  targetVenueIds: [ID!]!
 
   """
   The rate card venue tier it was priced at; null when not booked from the card.
@@ -48036,7 +50186,7 @@ type Room {
   ): RoomMessageConnection!
 
   """
-  The name of the venue, event or locale.
+  The name of the venue, event or locale; a crew room's title and its event ("AV · Spokane Pride Festival").
   """
   name: String
 
@@ -48051,9 +50201,24 @@ type Room {
   pinned: [RoomMessage!]!
 
   """
+  A crew room's role key (av, ops, ...): who on the crew is in it.
+  """
+  role: String
+
+  """
   The series it's on, for a room every night of a series shares (EventSeries.roomMode SHARED).
   """
   series: EventSeries
+
+  """
+  The stages a crew room is linked to: its lineup shows theirs. Empty for other rooms.
+  """
+  stageZones: [StageZone!]!
+
+  """
+  A crew room's own name ("AV").
+  """
+  title: String
 
   """
   The venue it is on, or the event's venue; null for a locale's room.
@@ -48632,6 +50797,13 @@ enum RoomKind {
   The private room of the people working a venue or an event: its venue's managers, hosts and performers.
   """
   BACK_OF_HOUSE
+
+  """
+  An event's crew room for one role (ops, AV, bar, safety, volunteers, VIP or
+  the organizer's own): the event's organizers and the crew holding that role
+  (doc/EVENT_PASSES.md).
+  """
+  CREW
 }
 
 """
@@ -48677,6 +50849,11 @@ enum RoomMemberRole {
   One of the audience's admins.
   """
   ADMIN
+
+  """
+  On the event's crew with the crew room's role.
+  """
+  CREW
 
   """
   Manages a host of the event or of its series.
@@ -49386,18 +51563,18 @@ type SafetyAlert {
   """
   Its crisis audit log, oldest first: the counselor on it and the audience's admins only; empty for everyone else.
   """
-  auditEntries: [SafetyAuditEntry!]! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  auditEntries: [SafetyAuditEntry!]! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Whether you may join it as its crisis counselor (joinSafetyAlertAsCounselor):
   licensed in the venue's state, covering the venue, and nobody else is its counselor yet.
   """
-  canJoinAsCounselor: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  canJoinAsCounselor: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   When its counselor closed it.
   """
-  cappedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  cappedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   When it was closed or cancelled.
@@ -49442,7 +51619,7 @@ type SafetyAlert {
   """
   The event that was on when it was sent.
   """
-  event: Event @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  event: Event @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Why it needs a look.
@@ -49462,22 +51639,22 @@ type SafetyAlert {
   """
   Its thread is kept past close (holdSafetyAlert) instead of deleted.
   """
-  held: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  held: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   When the hold was placed.
   """
-  heldAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  heldAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Why it's kept.
   """
-  holdBasis: SafetyAlertHoldBasis @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  holdBasis: SafetyAlertHoldBasis @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Why the AI host raised it for the guest (Glam fast lane); null when the guest sent it themselves.
   """
-  hostContext: SafetyAlertHostContext @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  hostContext: SafetyAlertHostContext @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Its UUID.
@@ -49488,7 +51665,7 @@ type SafetyAlert {
   Whether you are its crisis counselor: you alone close it, decide whether it's
   kept, take the venue's staff out and reveal who someone is.
   """
-  isCounselor: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  isCounselor: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Its private thread, oldest first.
@@ -49498,7 +51675,7 @@ type SafetyAlert {
   """
   How staff closed it.
   """
-  outcome: SafetyAlertOutcome @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  outcome: SafetyAlertOutcome @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Where in the venue they are.
@@ -49529,7 +51706,7 @@ type SafetyAlert {
   """
   Kept until this day, then deleted; null while held with no day set.
   """
-  retainUntil: ISO8601Date @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  retainUntil: ISO8601Date @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   What the team decided.
@@ -49554,17 +51731,17 @@ type SafetyAlert {
   """
   Whether this device or session has opened it (seeSafetyAlert).
   """
-  seenByMe: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  seenByMe: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   What staff noted when they closed it.
   """
-  staffNote: String @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  staffNote: String @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   When the counselor took the venue's staff out of the guest's side of the thread; staff keep staff-only notes.
   """
-  staffRemovedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  staffRemovedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Where it stands.
@@ -51432,6 +53609,12 @@ enum ScanOutcome {
   ADMIT
 
   """
+  A multi-day pass's first scan tonight, or one just scanned at another venue:
+  look at the holder's ID beside the pass's name and photo, then scan again with idMatched.
+  """
+  CHECK_ID
+
+  """
   Coat claimed / returned at coat check.
   """
   COAT_CHECK_CLAIM
@@ -51700,6 +53883,46 @@ type ScreenBackdrop implements HasPhotoFocus {
 }
 
 """
+Autogenerated input type of ScreenDealReview
+"""
+input ScreenDealReviewInput {
+  """
+  True to approve, false to decline.
+  """
+  approve: Boolean!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The deal.
+  """
+  id: ID!
+
+  """
+  Why, shown to the buyer when declined.
+  """
+  note: String
+}
+
+"""
+Autogenerated return type of ScreenDealReview.
+"""
+type ScreenDealReviewPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The deal, after your answer.
+  """
+  promoPlacement: PromoPlacement!
+}
+
+"""
 The wind-down on a venue's screens tonight (ScreenWindDown): the one showing
 now, else the next one, with the text to show. Screens show it full screen in
 place of their loop while `active`, and may count down to `startsAt` otherwise.
@@ -51943,6 +54166,12 @@ type ServiceToken {
   Not revoked or expired.
   """
   active: Boolean!
+
+  """
+  For an Arbiter node (a worker device): whether it may run AI moderation,
+  through its audience's plan or its own Arbiter AI Node subscription (AiNodes).
+  """
+  aiNodeCovered: Boolean!
 
   """
   The audience it works on; null for a platform token.
@@ -57200,6 +59429,28 @@ type TippingView implements ITipping {
 }
 
 """
+A Soapbox publisher's event listed in Tonight's "Around here tonight" row
+(doc/PUBLISHER_PLAN.md). Its ticket or RSVP link goes straight to the organizer;
+AudienceKit takes no commission on its sales.
+"""
+type TonightListing {
+  """
+  The event, starting tonight nearby.
+  """
+  event: Event!
+
+  """
+  What the row shows above it: "Listed by <masthead>".
+  """
+  label: String!
+
+  """
+  The publication that lists it.
+  """
+  publication: Publication!
+}
+
+"""
 A music track or podcast episode published by a person.
 """
 type Track implements Node {
@@ -58255,6 +60506,11 @@ type UserState {
   listings: ViewerListings! @endpoint(in: [AUDIENCE, STAFF])
 
   """
+  Network ads waiting for review, oldest first (reviewNetworkAd). AudienceKit administrators only; empty for everyone else.
+  """
+  networkAdsToReview: [PromoPlacement!]! @endpoint(in: [STAFF])
+
+  """
   Where their own venues and talent listings (createOwnVenue, createOwnPerson)
   work: open this /v1/audience/<id>/staffql for every Velvet and Backstage tool
   on them. Never listed in staffAudiences; null until they have one.
@@ -58560,6 +60816,13 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   archived: Boolean!
 
   """
+  In Tonight (the general app), up to three events starting tonight within about
+  2 km, listed by Soapbox publishers on the publisher plan, for the page of the
+  venue the guest is at. Empty in other audiences and where the venue turned it off.
+  """
+  aroundHereTonight: [TonightListing!]!
+
+  """
   The instance's IArticles mixin. Left out of the schema where its module isn't installed.
   """
   articles: IArticles!
@@ -58589,6 +60852,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   places them at the venue. The apps show "Get help" only then.
   """
   canSendSafetyAlert: Boolean!
+
+  """
+  Whether network ads show here now (doc/NETWORK_ADS.md): its setting, whether it pays for Velvet, and its audience.
+  """
+  carriesNetworkAds: Boolean! @endpoint(in: [STAFF])
 
   """
   The instance's IVenueChat mixin. Left out of the schema where its module isn't installed.
@@ -58644,6 +60912,18 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   Distance in metres counted as being at the venue.
   """
   distanceTolerance: Int!
+
+  """
+  Whether its door checks IDs in Velvet: scanning the barcode on a licence,
+  typing one in, and the ID log (doc/DOOR_ID_CHECKS.md). Off unless a manager
+  turns it on (updateVenue doorIdChecks).
+  """
+  doorIdChecks: Boolean! @endpoint(in: [STAFF])
+
+  """
+  Whether its ID log keeps each guest's age for the visit (Arizona only, IdCheckPolicy.ageOptIn); off by default.
+  """
+  doorIdKeepsAge: Boolean! @endpoint(in: [STAFF])
 
   """
   Changes to its details, newest first: what, when and through what.
@@ -58849,6 +61129,23 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   name: String
 
   """
+  Network ads running here today for a spot, in today's order
+  (doc/NETWORK_ADS.md). Empty where it doesn't carry them: a venue that pays for
+  Velvet is ad-free unless it opts in.
+  """
+  networkAds(
+    """
+    VENUE_SCREEN for Velvet's loop, TONIGHT_CARD for the Tonight page.
+    """
+    spot: NetworkAdSpot!
+  ): [NetworkAd!]!
+
+  """
+  Whether it carries network ads: DEFAULT (until it pays), ON (to earn) or OFF.
+  """
+  networkAdsSetting: NetworkAdsSetting! @endpoint(in: [STAFF])
+
+  """
   Its display order.
   """
   order: Int!
@@ -59008,6 +61305,26 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   screenBackdrops: [ScreenBackdrop!]!
 
   """
+  Whether its screens show community and Pride network ads, wherever the event is. Off unless it turns it on.
+  """
+  screenCommunityAds: Boolean! @endpoint(in: [STAFF])
+
+  """
+  Its own weekly price, in cents, for a direct deal on its screens (bookNetworkAd direct); null when it sells none.
+  """
+  screenDealWeekCents: Int @endpoint(in: [STAFF])
+
+  """
+  Direct deals for its screens waiting for its answer (reviewScreenDeal), oldest first. Its managers only.
+  """
+  screenDealsToReview: [PromoPlacement!]! @requires(permissions: ["venues:read:mine", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
+  Whether its screens show other venues' network ads and events from its own audience. Off unless it turns it on.
+  """
+  screenVenueAds: Boolean! @endpoint(in: [STAFF])
+
+  """
   The wind-down on its screens tonight: the one showing now, else the next one;
   null when none is due. Its managers and devices only.
   """
@@ -59066,6 +61383,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   The instance's IVenueTickets mixin. Left out of the schema where its module isn't installed.
   """
   tickets: IVenueTickets!
+
+  """
+  Whether Tonight shows publishers' nearby listings (aroundHereTonight) on this
+  venue's page. On unless the venue turned it off.
+  """
+  tonightListings: Boolean! @endpoint(in: [STAFF])
 
   """
   The instance's IVenueTrivia mixin. Left out of the schema where its module isn't installed.
@@ -60685,6 +63008,16 @@ input VenueInput {
   distanceTolerance: Int
 
   """
+  Whether its door checks IDs in Velvet (Venue.doorIdChecks).
+  """
+  doorIdChecks: Boolean
+
+  """
+  Whether its ID log keeps each guest's age (Venue.doorIdKeepsAge).
+  """
+  doorIdKeepsAge: Boolean
+
+  """
   The linked public group’s display name.
   """
   facebookGroupName: String
@@ -60761,6 +63094,11 @@ input VenueInput {
   name: String
 
   """
+  Whether it carries network ads (Venue.networkAdsSetting).
+  """
+  networkAds: NetworkAdsSetting
+
+  """
   Lower comes first.
   """
   order: Int
@@ -60795,6 +63133,21 @@ input VenueInput {
   requestsCutoffMinutes: Int
 
   """
+  Lets its screens show community and Pride network ads (Venue.screenCommunityAds).
+  """
+  screenCommunityAds: Boolean
+
+  """
+  Its weekly price, in cents, for direct deals on its screens; null stops selling them.
+  """
+  screenDealWeekCents: Int
+
+  """
+  Lets its screens show other venues' network ads and events from its own audience (Venue.screenVenueAds).
+  """
+  screenVenueAds: Boolean
+
+  """
   Its profiles (Instagram, TikTok, ...), all of them. Replaces the ones it has;
   an empty list removes them. Its Facebook Page is facebookPage.
   """
@@ -60821,6 +63174,11 @@ input VenueInput {
   The audience's tags on it, all of them: tags left out are taken off. Admins only.
   """
   tagIds: [ID!]
+
+  """
+  Whether Tonight shows publishers' nearby listings on its page (Venue.tonightListings).
+  """
+  tonightListings: Boolean
 
   """
   Public: full details. Community: basics.
@@ -63811,6 +66169,12 @@ type ViewerListings {
   The talent they manage, troupes they act for included.
   """
   people: [Person!]!
+
+  """
+  The talent whose social media team they're on (PersonaMember role social) and
+  don't otherwise manage: Backstage opens only their posts.
+  """
+  social: [Person!]!
 
   """
   The troupes among people: they manage one of their members, so act as the troupe too, all but its tip links.

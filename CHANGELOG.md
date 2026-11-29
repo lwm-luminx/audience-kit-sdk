@@ -9,6 +9,14 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   the event documents ask for it, and `Event.ticketURL` / `ticketUrl` answer it: AudienceKit's link that counts the
   click and tags the ticket page for its platform's affiliate program. Against an older server, or for staff edit
   forms (`StaffKitServices` still reads `tickets { url }`), it's the page as entered.
+- Swift: Backstage's volunteer mode. `CrewClient` reads `events()` (API `Audience.myCrewEvents`: each `CrewEvent`
+  with `myCrew`, the user's roles, standing, crew code secret and shifts, and `openCrewShifts`, the shifts of their
+  roles they may sign up for), `signUp(shiftID:on:)`, `scan(code:eventID:)` for ops and safety crew (`CrewScan`,
+  with `idCheckNeeded`) and `confirmIDCheck(memberID:)`. `CrewPass.code(for:at:)` makes the rotating HMV1 crew code
+  on the device. `AudienceManagementSession.crewJoinPreview(code:)` and `joinCrew(code:)` join a crew with its join
+  code (`/v1/crew/:code`), and `choices(teams: true)` adds the `team` and `crew` audiences Backstage opens for a
+  listing's team and event crew. `TalentManagementClient.socialListings()` (API `me.listings.social`) names the
+  listings whose social media team they're on, for Backstage to open only their posts.
 - Swift: link Instagram for posting without a Facebook Page. `InstagramOAuth(publish: true)` /
   `InstagramSignIn.signIn(publish: true)` asks Instagram to publish too, and
   `SocialAccountsClient.linkInstagram(_:ticket:verifier:)` hands the ticket to `connectSocialInstagram`.

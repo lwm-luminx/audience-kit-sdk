@@ -300,6 +300,13 @@ extension Queries {
         return "query Publications { soapbox { publications { \(publicationFieldsFor(shape)) } } }"
     }
 
+    /// The API picks the publications covering the locale: its own and every locale above it (a statewide one is
+    /// local to each city below it), only the community ones.
+    static func localPublications(_ shape: SchemaShape) -> String {
+        guard shape.has("Audience", "soapbox") else { return noSoapbox("LocalPublications") }
+        return "query LocalPublications($l: ID) { soapbox { publications(localeId: $l) { \(publicationFieldsFor(shape)) } } }"
+    }
+
     static func publication(_ shape: SchemaShape) -> String {
         guard shape.has("Audience", "soapbox") else { return noSoapbox("Publication") }
         return "query Publication($id: ID!) { soapbox { publication(id: $id) { \(publicationFieldsFor(shape)) } } }"
@@ -473,10 +480,13 @@ extension AudienceSession {
                           document: Queries.publications).soapbox?.publications ?? []
     }
 
-    /// The publications covering a locale (QSaltLake for Salt Lake), by name: the "local publishers" at the top of a
-    /// locale's news. Empty when it has none, or the audience doesn't have Soapbox.
+    /// The publications covering a locale, by name: the "local publishers" at the top of a locale's news. That's the
+    /// locale's own (QSaltLake for Salt Lake) and those of every locale it's in (The Utah Review, statewide, for Salt
+    /// Lake too). Empty when it has none, or the audience doesn't have Soapbox.
     public func localPublications(localeID: String) async throws -> [Publication] {
-        try await publications().filter { $0.locale?.id.caseInsensitiveCompare(localeID) == .orderedSame }
+        try await graphQL(types: Queries.soapboxTypes, variables: ["l": .string(localeID)],
+                          operationName: "LocalPublications", as: SoapboxResponse.self,
+                          document: Queries.localPublications).soapbox?.publications ?? []
     }
 
     /// One publication, for its page and its "Write an op-ed" button.

@@ -95,20 +95,24 @@ class SoapboxTest {
     }
 
     @Test
-    fun localPublicationsAreTheOnesCoveringTheLocale() = runTest {
+    fun localPublicationsAskTheAPIForTheOnesCoveringTheLocale() = runTest {
         val stub = StubTransport {
             StubTransport.json(
                 200,
                 """{"data":{"soapbox":{"publications":[
-                {"id":"pub-1","name":"QSaltLake","trusted":true,"acceptsOpEds":true,"locale":{"id":"L-1","name":"Salt Lake"}},
-                {"id":"pub-2","name":"Bay Times","trusted":true,"acceptsOpEds":false,"locale":{"id":"l-2","name":"SF"}},
-                {"id":"pub-3","name":"Candidate","trusted":true,"acceptsOpEds":false}]}}}""",
+                {"id":"pub-1","name":"QSaltLake","trusted":true,"acceptsOpEds":true,"locale":{"id":"l-1","name":"Salt Lake"}},
+                {"id":"pub-2","name":"The Utah Review","trusted":true,"acceptsOpEds":false,"locale":{"id":"l-ut","name":"Utah"}}]}}}""",
             )
         }
 
         val local = soapboxClient(stub).localPublications("l-1")
 
-        assertEquals(listOf("QSaltLake"), local.map { it.name })
+        // A statewide publication is local to each city below it: the API answers with both.
+        assertEquals(listOf("QSaltLake", "The Utah Review"), local.map { it.name })
+        val body = stub.requests.single().jsonBody()
+        assertEquals("LocalPublications", (body["operationName"] as JsonPrimitive).content)
+        assertTrue((body["query"] as JsonPrimitive).content.contains("publications(localeId: \$l)"))
+        assertEquals("l-1", body["variables"]?.jsonObject?.get("l")?.jsonPrimitive?.content)
     }
 
     @Test

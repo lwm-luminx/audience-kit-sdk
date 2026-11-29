@@ -5,6 +5,9 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: the server's switch for which networks to offer linking for (`SocialAccountsClient.availability()`,
+  `offeredProviders()`, `SocialLinkAvailability`): App Store installs get `socialLinkProviders`, TestFlight, App Review
+  and Xcode installs `socialLinkSandboxProviders`. A server without the switch offers none. Needs audience_kit_api #1118.
 - Swift and Kotlin: `localPublications` asks the API for the publications covering a locale (`publications(localeId:)`)
   instead of keeping only those whose own locale matches, so a statewide publication (The Utah Review) is among each
   city's local publishers, not only its state's.

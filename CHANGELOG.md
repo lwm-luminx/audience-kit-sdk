@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: a Facebook redirect that reaches the wrong app is sent on whatever Facebook app it came from
+  (`FacebookOAuth.forwardingURL`), not only the receiving app's own: an App Store Velvet on the production app now
+  hands a Backstage beta's redirect back. `FacebookSignIn` takes `usesFacebookApp`; `forLinkingPages` sets it false, so
+  Link Facebook always opens in a web authentication session that takes the redirect itself.
 - Swift: large-event passes in Backstage. `EventPassClient` reads an organization's `account(personID:)` (API
   `Person.eventPasses`: `EventPassAccount` with its `offers` and `passes`), starts a web `startCheckout(personID:tier:returnURL:)`
   (Stripe), `record(signedTransaction:personID:)`, `redeem(passID:eventID:)` and `release(passID:)`. `EventPassStore`

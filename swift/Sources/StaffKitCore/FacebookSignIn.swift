@@ -32,24 +32,34 @@ public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationCont
     /// such as ``ManagementPlatform/facebookPublishLoginConfigurationID`` for linking a Page to post as.
     public let configurationID: String
 
+    /// Whether it may open the Facebook app. When false the dialog always opens in a web authentication session,
+    /// which takes the redirect itself, so it never depends on which app iOS hands fb<app ID> to; the session shares
+    /// Safari's Facebook sign-in.
+    public let usesFacebookApp: Bool
+
     public init(platform: ManagementPlatform,
                 ownScheme: String? = Bundle.main.object(forInfoDictionaryKey: "AudienceKitURLScheme") as? String,
-                configurationID: String? = nil) {
+                configurationID: String? = nil, usesFacebookApp: Bool = true) {
         self.platform = platform
         self.ownScheme = ownScheme
         self.configurationID = configurationID ?? platform.facebookLoginConfigurationID
+        self.usesFacebookApp = usesFacebookApp
     }
 
     /// Facebook sign-in with the platform's publishing configuration, for linking a Page and its Instagram account
     /// (``SocialAccountsClient/linkFacebook(_:code:redirectURI:facebookAppID:pageID:)``); nil where it has none.
+    /// It stays on the web: an older Velvet or Focus on another Facebook app can catch the Facebook app's redirect
+    /// and not send it on.
     public static func forLinkingPages(platform: ManagementPlatform) -> FacebookSignIn? {
-        platform.facebookPublishLoginConfigurationID.map { FacebookSignIn(platform: platform, configurationID: $0) }
+        platform.facebookPublishLoginConfigurationID.map {
+            FacebookSignIn(platform: platform, configurationID: $0, usesFacebookApp: false)
+        }
     }
 
     public func signIn() async throws -> Credential {
         let flow = FacebookOAuth(appID: platform.facebookAppID, configurationID: configurationID,
                                  returnScheme: ownScheme)
-        if let url = Self.facebookAppURL(for: flow), UIApplication.shared.canOpenURL(url) {
+        if usesFacebookApp, let url = Self.facebookAppURL(for: flow), UIApplication.shared.canOpenURL(url) {
             return try await signInWithFacebookApp(url: url, flow: flow)
         }
         return try await signInOnTheWeb(flow: flow)
@@ -136,7 +146,7 @@ public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationCont
                 }
             }
             session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = true
+            session.prefersEphemeralWebBrowserSession = usesFacebookApp
             self.session = session
             if !session.start() {
                 self.session = nil

@@ -21,7 +21,7 @@ private func socialAccounts(_ stub: Stub) -> SocialAccountsClient {
     #expect(!accounts.isLinked("instagram"))
     #expect(accounts.facebook?.displayName == "The Demo Room")
     #expect(accounts.instagram?.displayName == "@anyabacon")
-    #expect(accounts.instagramHint?.contains("professional account") == true)
+    #expect(accounts.instagramHint?.contains("Link Instagram") == true)
     let body = try #require(stub.requests.last).jsonBody()
     #expect((body["query"] as? String)?.contains("people { person(id: $id) { socialAccounts") == true)
     #expect((body["variables"] as? [String: Any])?["id"] as? String == "p1")
@@ -75,4 +75,31 @@ private func socialAccounts(_ stub: Stub) -> SocialAccountsClient {
     let items = URLComponents(url: flow.authorizationURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
     #expect(items.first(where: { $0.name == "config_id" })?.value == "1658512575778916")
     #expect(items.first(where: { $0.name == "scope" }) == nil)
+}
+
+@Test func linkingInstagramHandsTheAPIThePostingTicket() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"""
+        {"data":{"connectSocialInstagram":{"accounts":[
+          {"id":"i1","provider":"instagram","handle":"anyabacon","name":"Anya","profileUrl":null,"connected":true,"connectedAt":null,"connectedByName":null,"lastError":null}]}}}
+        """#) }
+    let accounts = try await socialAccounts(stub).linkInstagram(.person(id: "p1"), ticket: "sealed", verifier: "mine")
+    #expect(accounts.isLinked("instagram"))
+    let request = try #require(stub.requests.last)
+    let body = try request.jsonBody()
+    #expect((body["query"] as? String)?.contains("connectSocialInstagram(input: $input)") == true)
+    let input = try #require((body["variables"] as? [String: Any])?["input"] as? [String: Any])
+    #expect(input["ownerId"] as? String == "p1")
+    #expect(input["ticket"] as? String == "sealed")
+    #expect(input["verifier"] as? String == "mine")
+}
+
+@Test func instagramLinkingAsksToPublishOnlyWhenPosting() throws {
+    let base = try #require(URL(string: "https://api.audiencekit.com"))
+    let signIn = InstagramOAuth(baseURL: base, app: "com.audiencekit.Backstage")
+    #expect(URLComponents(url: signIn.authorizationURL, resolvingAgainstBaseURL: false)?.queryItems?
+        .contains(where: { $0.name == "publish" }) == false)
+    let posting = InstagramOAuth(baseURL: base, app: "com.audiencekit.Backstage", publish: true)
+    let items = URLComponents(url: posting.authorizationURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    #expect(items.first(where: { $0.name == "publish" })?.value == "1")
+    #expect(items.first(where: { $0.name == "app" })?.value == "com.audiencekit.Backstage")
 }

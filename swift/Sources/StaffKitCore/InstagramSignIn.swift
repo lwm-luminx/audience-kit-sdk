@@ -34,11 +34,15 @@ public struct InstagramOAuth: Sendable {
     public let app: String
     /// Never leaves the app until it signs in; only its SHA-256 goes through the browser.
     public let verifier: String
+    /// Connects the account for posting as it instead of signing in: Instagram also asks to publish, and the ticket
+    /// is for ``SocialAccountsClient``'s `linkInstagram`, never for signing in.
+    public let publish: Bool
 
-    public init(baseURL: URL, app: String, verifier: String = InstagramOAuth.randomVerifier()) {
+    public init(baseURL: URL, app: String, verifier: String = InstagramOAuth.randomVerifier(), publish: Bool = false) {
         self.baseURL = baseURL
         self.app = app
         self.verifier = verifier
+        self.publish = publish
     }
 
     public var challenge: String { Self.sha256Hex(verifier) }
@@ -52,6 +56,7 @@ public struct InstagramOAuth: Sendable {
             URLQueryItem(name: "app", value: app),
             URLQueryItem(name: "challenge", value: challenge),
         ]
+        if publish { components.queryItems?.append(URLQueryItem(name: "publish", value: "1")) }
         return components.url!
     }
 
@@ -146,8 +151,9 @@ public final class InstagramSignIn: NSObject, ASWebAuthenticationPresentationCon
         self.app = app
     }
 
-    public func signIn() async throws -> Credential {
-        let flow = InstagramOAuth(baseURL: baseURL, app: app)
+    /// With `publish`, connects the account for posting as it: the credential is for `linkInstagram`, not signing in.
+    public func signIn(publish: Bool = false) async throws -> Credential {
+        let flow = InstagramOAuth(baseURL: baseURL, app: app, publish: publish)
         return try await withCheckedThrowingContinuation { continuation in
             // A session that fails to start can still call its completion, so only the first outcome counts.
             var finished = false

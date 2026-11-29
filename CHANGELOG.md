@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: link Instagram for posting without a Facebook Page. `InstagramOAuth(publish: true)` /
+  `InstagramSignIn.signIn(publish: true)` asks Instagram to publish too, and
+  `SocialAccountsClient.linkInstagram(_:ticket:verifier:)` hands the ticket to `connectSocialInstagram`.
+  `LinkedSocialAccounts.instagramHint` now points to Link Instagram.
 - Swift: door ID checks are a venue's choice. `DoorIDPolicy.enabled` (API `Venue.doorIdChecks`, off unless a manager
   turns it on; show no ID tools when false, as the API refuses checks there) and `keepsDetails` (Utah's log keeps the
   card's details; everywhere else it keeps only whether the ID passed). `setDoorIDChecks(venueID:enabled:)` flips the

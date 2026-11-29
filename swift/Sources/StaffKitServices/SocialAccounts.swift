@@ -56,11 +56,12 @@ public struct LinkedSocialAccounts: Sendable, Hashable {
     public var instagram: LinkedSocialAccount? { account("instagram") }
     public func isLinked(_ provider: String) -> Bool { account(provider)?.connected == true }
 
-    /// After linking Facebook: why Instagram didn't come with it, when it didn't. Instagram connects only as the
-    /// professional (Business or Creator) account linked to the Facebook Page, with the Page's token.
+    /// After linking Facebook: why Instagram didn't come with it, when it didn't. Through Facebook, Instagram connects
+    /// only as the professional account linked to the Page; without a Page, link Instagram on its own
+    /// (``SocialAccountsClient/linkInstagram(_:ticket:verifier:)``).
     public var instagramHint: String? {
         guard isLinked("facebook"), !isLinked("instagram") else { return nil }
-        return "Instagram links through your Facebook Page. Switch your Instagram to a professional account, link it to your Page in Instagram or Meta Business Suite, then link Facebook again."
+        return "Your Facebook Page has no Instagram linked to it. Use Link Instagram to sign in to your Instagram professional (Business or Creator) account directly."
     }
 }
 
@@ -126,6 +127,24 @@ public struct SocialAccountsClient: Sendable {
             }
             """, variables: ["input": .object(input)], as: Response.self)
         guard let payload = response.connectSocialFacebook else { throw AudienceKitError.decoding("The accounts were missing") }
+        return LinkedSocialAccounts(payload.accounts)
+    }
+
+    /// Links an Instagram professional (Business or Creator) account with Instagram's own login, no Facebook Page
+    /// needed: the ticket and verifier from ``InstagramSignIn`` run with `publish: true` (``InstagramOAuth/publish``).
+    /// The API keeps a 60-day token that renews as it posts (`connectSocialInstagram`). Returns its accounts after.
+    public func linkInstagram(_ owner: Owner, ticket: String, verifier: String) async throws -> LinkedSocialAccounts {
+        struct Payload: Decodable, Sendable { let accounts: [LinkedSocialAccount] }
+        struct Response: Decodable, Sendable { let connectSocialInstagram: Payload? }
+        let input: [String: GraphQLValue] = [
+            "ownerId": .string(owner.id), "ticket": .string(ticket), "verifier": .string(verifier),
+        ]
+        let response = try await session.graphQL("""
+            mutation StaffConnectSocialInstagram($input: SocialInstagramConnectInput!) {
+              connectSocialInstagram(input: $input) { accounts { id provider handle name profileUrl connected connectedAt connectedByName lastError } }
+            }
+            """, variables: ["input": .object(input)], as: Response.self)
+        guard let payload = response.connectSocialInstagram else { throw AudienceKitError.decoding("The accounts were missing") }
         return LinkedSocialAccounts(payload.accounts)
     }
 

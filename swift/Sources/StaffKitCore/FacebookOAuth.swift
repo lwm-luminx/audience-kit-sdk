@@ -20,8 +20,12 @@ public struct FacebookOAuth: Sendable {
 
     /// For a Facebook redirect that reached the wrong app: the same redirect addressed to the app whose sign-in it
     /// answers, named at the start of its state. Nil when it's this app's own (or names no app).
+    ///
+    /// Any fb<app ID> counts, not only this app's own `appID`: the apps also register the platform's beta Facebook app
+    /// (a TestFlight beta on next signs in with it), so an App Store Velvet on the production app can receive the
+    /// redirect a Backstage beta asked for on the beta app, and must still send it on.
     public static func forwardingURL(for callback: URL, appID: String, ownScheme: String?) -> URL? {
-        guard callback.scheme == "fb\(appID)", callback.host == "authorize",
+        guard isFacebookRedirectScheme(callback.scheme), callback.host == "authorize",
               let state = parameters(of: callback)?.first(where: { $0.name == "state" })?.value,
               let dot = state.firstIndex(of: ".") else { return nil }
         let scheme = String(state[..<dot])
@@ -30,6 +34,13 @@ public struct FacebookOAuth: Sendable {
               var components = URLComponents(url: callback, resolvingAgainstBaseURL: false) else { return nil }
         components.scheme = scheme
         return components.url
+    }
+
+    /// fb followed by a Facebook app ID: the scheme Facebook redirects to.
+    static func isFacebookRedirectScheme(_ scheme: String?) -> Bool {
+        guard let scheme, scheme.hasPrefix("fb") else { return false }
+        let id = scheme.dropFirst(2)
+        return !id.isEmpty && id.allSatisfy(\.isNumber)
     }
     public var authorizationURL: URL {
         var components = URLComponents(string: "https://www.facebook.com/v26.0/dialog/oauth")!

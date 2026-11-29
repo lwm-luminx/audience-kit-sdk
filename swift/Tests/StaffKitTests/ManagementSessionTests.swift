@@ -204,6 +204,14 @@ import StaffKitServices
     // Only to one of our apps.
     let elsewhere = try #require(URL(string: "fb915436455177328://authorize#code=app-code&state=evil.1234"))
     #expect(FacebookOAuth.forwardingURL(for: elsewhere, appID: "915436455177328", ownScheme: "audiencekit-velvet") == nil)
+
+    // An App Store Velvet signs in with the production app but also registers the beta app's scheme: it still sends
+    // a Backstage beta's redirect on.
+    let forwardedFromProduction = try #require(FacebookOAuth.forwardingURL(for: redirect, appID: "1612226510640564",
+                                                                           ownScheme: "audiencekit-velvet"))
+    #expect(forwardedFromProduction.absoluteString == forwarded.absoluteString)
+    let notFacebook = try #require(URL(string: "fbx123://authorize#code=app-code&state=\(flow.state)"))
+    #expect(FacebookOAuth.forwardingURL(for: notFacebook, appID: "915436455177328", ownScheme: "audiencekit-velvet") == nil)
 }
 
 @Test func signInRetriesOnceWhenTheConnectionWasLost() async throws {

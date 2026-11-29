@@ -2,7 +2,7 @@ import AudienceCore
 import Foundation
 
 /// The words an app shows before someone's first chat message: the community terms they agree to (API
-/// `termsAccept`, which the server's TermsGate requires before anyone posts). The same words on iOS and Android
+/// `acceptTerms`, which the server's TermsGate requires before anyone posts). The same words on iOS and Android
 /// (`CommunityTermsCopy` there).
 public enum CommunityTermsCopy {
     public static let title = "Community terms"
@@ -31,7 +31,7 @@ private struct TermsStateResponse: Decodable, Sendable {
 
 private struct TermsAcceptResponse: Decodable, Sendable {
     struct Payload: Decodable, Sendable { let termsAcceptedAt: String }
-    let termsAccept: Payload
+    let acceptTerms: Payload
 }
 
 extension AudienceKitClient {
@@ -43,7 +43,7 @@ extension AudienceKitClient {
 
     /// Records that the signed-in user agreed to the community terms (``CommunityTermsCopy``). Safe to call again.
     public func acceptTerms() async throws {
-        _ = try await graphQL("mutation TermsAccept { termsAccept(input: {}) { termsAcceptedAt } }",
+        _ = try await graphQL("mutation TermsAccept { acceptTerms(input: {}) { termsAcceptedAt } }",
                               operationName: "TermsAccept", as: TermsAcceptResponse.self)
     }
 }

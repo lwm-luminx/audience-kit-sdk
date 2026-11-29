@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * The words an app shows before someone's first chat message: the community terms they agree to (API `termsAccept`,
+ * The words an app shows before someone's first chat message: the community terms they agree to (API `acceptTerms`,
  * which the server's TermsGate requires before anyone posts). The same words on iOS (`CommunityTermsCopy` there).
  */
 public object CommunityTermsCopy {
@@ -32,7 +32,7 @@ internal data class TermsStateResponse(val me: Me? = null) {
 }
 
 @Serializable
-internal data class TermsAcceptResponse(val termsAccept: Payload) {
+internal data class TermsAcceptResponse(val acceptTerms: Payload) {
     @Serializable
     internal data class Payload(val termsAcceptedAt: String)
 }
@@ -48,7 +48,7 @@ public suspend fun AudienceKitClient.termsAccepted(): Boolean =
 /** Records that the signed-in user agreed to the community terms ([CommunityTermsCopy]). Safe to call again. */
 public suspend fun AudienceKitClient.acceptTerms() {
     graphQL(
-        "mutation TermsAccept { termsAccept(input: {}) { termsAcceptedAt } }",
+        "mutation TermsAccept { acceptTerms(input: {}) { termsAcceptedAt } }",
         TermsAcceptResponse.serializer(),
         operationName = "TermsAccept",
     )

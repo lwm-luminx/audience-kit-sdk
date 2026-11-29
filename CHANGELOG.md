@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: large-event passes in Backstage. `EventPassClient` reads an organization's `account(personID:)` (API
+  `Person.eventPasses`: `EventPassAccount` with its `offers` and `passes`), starts a web `startCheckout(personID:tier:returnURL:)`
+  (Stripe), `record(signedTransaction:personID:)`, `redeem(passID:eventID:)` and `release(passID:)`. `EventPassStore`
+  buys the `com.audiencekit.backstage.event_pass.1k/.5k/.10k` consumables with StoreKit 2, the organization's ID as
+  the account token, and records each before finishing it.
+
 - Swift: Backstage's volunteer mode. `CrewClient` reads `events()` (API `Audience.myCrewEvents`: each `CrewEvent`
   with `myCrew`, the user's roles, standing, crew code secret and shifts, and `openCrewShifts`, the shifts of their
   roles they may sign up for), `signUp(shiftID:on:)`, `scan(code:eventID:)` for ops and safety crew (`CrewScan`,

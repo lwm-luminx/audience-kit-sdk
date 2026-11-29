@@ -219,11 +219,17 @@ public suspend fun AudienceKitClient.publications(): List<Publication> = graphQL
 ).soapbox?.publications.orEmpty()
 
 /**
- * The publications covering a locale (QSaltLake for Salt Lake), by name: the local publishers atop a locale's
- * news. Empty when it has none, or the audience doesn't have Soapbox.
+ * The publications covering a locale, by name: the local publishers atop a locale's news. That's the locale's own
+ * (QSaltLake for Salt Lake) and those of every locale it's in (The Utah Review, statewide, for Salt Lake too).
+ * Empty when it has none, or the audience doesn't have Soapbox.
  */
-public suspend fun AudienceKitClient.localPublications(localeId: String): List<Publication> =
-    publications().filter { it.locale?.id.equals(localeId, ignoreCase = true) }
+public suspend fun AudienceKitClient.localPublications(localeId: String): List<Publication> = graphQL(
+    SoapboxQueries.TYPES,
+    SoapboxResponse.serializer(),
+    graphQLVariables("l" to localeId),
+    "LocalPublications",
+    SoapboxQueries::localPublications,
+).soapbox?.publications.orEmpty()
 
 /** One publication, for its page and its "Write an op-ed" button. */
 public suspend fun AudienceKitClient.publication(id: String): Publication? = graphQL(
@@ -355,6 +361,11 @@ internal object SoapboxQueries {
     fun publications(shape: SchemaShape): String =
         if (!shape.has("Audience", "soapbox")) noSoapbox("Publications")
         else "query Publications { soapbox { publications { ${publicationFields(shape)} } } }"
+
+    /** The API picks the community publications covering the locale: its own and every locale above it. */
+    fun localPublications(shape: SchemaShape): String =
+        if (!shape.has("Audience", "soapbox")) noSoapbox("LocalPublications")
+        else "query LocalPublications(${'$'}l: ID) { soapbox { publications(localeId: ${'$'}l) { ${publicationFields(shape)} } } }"
 
     fun publication(shape: SchemaShape): String =
         if (!shape.has("Audience", "soapbox")) noSoapbox("Publication")

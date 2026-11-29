@@ -88,19 +88,23 @@ private func withoutSoapbox(_ request: RecordedRequest) -> StubResponse {
     #expect(stub.requests.last?.variables["after"] as? String == "c-1")
 }
 
-@Test func localPublicationsAreTheOnesCoveringTheLocale() async throws {
+@Test func localPublicationsAskTheAPIForTheOnesCoveringTheLocale() async throws {
     let stub = Stub { _ in
         .json(status: 200, body: #"""
         {"data":{"soapbox":{"publications":[
-         {"id":"pub-1","name":"QSaltLake","trusted":true,"acceptsOpEds":true,"locale":{"id":"L-1","name":"Salt Lake"}},
-         {"id":"pub-2","name":"Bay Times","trusted":true,"acceptsOpEds":false,"locale":{"id":"l-2","name":"SF"}},
-         {"id":"pub-3","name":"Candidate","trusted":true,"acceptsOpEds":false}]}}}
+         {"id":"pub-1","name":"QSaltLake","trusted":true,"acceptsOpEds":true,"locale":{"id":"l-1","name":"Salt Lake"}},
+         {"id":"pub-2","name":"The Utah Review","trusted":true,"acceptsOpEds":false,"locale":{"id":"l-ut","name":"Utah"}}]}}}
         """#)
     }
 
     let local = try await soapboxClient(stub).localPublications(localeID: "l-1")
 
-    #expect(local.map(\.name) == ["QSaltLake"])
+    // A statewide publication is local to each city below it: the API answers with both.
+    #expect(local.map(\.name) == ["QSaltLake", "The Utah Review"])
+    let request = try #require(stub.requests.first)
+    #expect(request.operationName == "LocalPublications")
+    #expect(request.query.contains("publications(localeId: $l)"))
+    #expect(request.variables["l"] as? String == "l-1")
 }
 
 @Test func nationalNewsAsksForTheFeaturedArticles() async throws {

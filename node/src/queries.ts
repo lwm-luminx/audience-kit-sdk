@@ -199,7 +199,8 @@ export function eventVenueFields(shape: SchemaShape = EVERYTHING): string {
 /** The Ticketing module's part of an event, with the Cover module's charge when the audience has it. */
 export function eventTicketsFields(shape: SchemaShape = EVERYTHING): string {
   const cover = shape.has("EventTickets", "cover") ? ` cover { charge { ${COVER_CHARGE_FIELDS} } }` : "";
-  return `tickets { url offers { nodes { ${ADMISSION_OFFER_FIELDS} } }${cover} }`;
+  const buy = shape.has("EventTickets", "buyUrl") ? ' buyUrl(source: "web")' : "";
+  return `tickets { url${buy} offers { nodes { ${ADMISSION_OFFER_FIELDS} } }${cover} }`;
 }
 
 /** An event: its own fields, then those of the Venues, RSVP, People and Ticketing modules the audience has. */

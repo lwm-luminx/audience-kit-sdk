@@ -5,6 +5,11 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: large-event passes in Backstage. `EventPassClient` reads an organization's `account(personID:)` (API
+  `Person.eventPasses`: `EventPassAccount` with its `offers` and `passes`), starts a web `startCheckout(personID:tier:returnURL:)`
+  (Stripe), `record(signedTransaction:personID:)`, `redeem(passID:eventID:)` and `release(passID:)`. `EventPassStore`
+  buys the `com.audiencekit.backstage.event_pass.1k/.5k/.10k` consumables with StoreKit 2, the organization's ID as
+  the account token, and records each before finishing it.
 - Swift, Kotlin and Node: ticket links earn affiliate commission. From a server with `tickets { buyUrl }` (API #1058)
   the event documents ask for it, and `Event.ticketURL` / `ticketUrl` answer it: AudienceKit's link that counts the
   click and tags the ticket page for its platform's affiliate program. Against an older server, or for staff edit

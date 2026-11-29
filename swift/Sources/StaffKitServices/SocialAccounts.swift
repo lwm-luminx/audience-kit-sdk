@@ -65,6 +65,27 @@ public struct LinkedSocialAccounts: Sendable, Hashable {
     }
 }
 
+/// Which networks the apps may offer to link for posting (and Automatic posting with them): the server's switch, so
+/// linking can wait for Meta's App Review without an app build. `everyone` is for every build, App Store included;
+/// `sandbox` is for builds in Apple's sandbox (TestFlight, App Review, Xcode) and includes `everyone`.
+public struct SocialLinkAvailability: Sendable, Hashable {
+    public let everyone: Set<String>
+    public let sandbox: Set<String>
+    public init(everyone: Set<String> = [], sandbox: Set<String> = []) {
+        self.everyone = everyone
+        self.sandbox = sandbox.union(everyone)
+    }
+
+    /// Nothing offered: a server without the switch, or one that couldn't be asked.
+    public static let none = SocialLinkAvailability()
+
+    /// The networks this install offers. An App Store install gets `everyone`; TestFlight, App Review, Xcode and an
+    /// install StoreKit can't place get `sandbox`, so App Review is never locked out when StoreKit can't answer.
+    public func providers(for source: InstallSource) -> Set<String> {
+        source == .appStore ? everyone : sandbox
+    }
+}
+
 /// Links and unlinks a listing's Facebook Page and Instagram account for posting as them, for Backstage (a person)
 /// and Velvet (a venue). Linking signs in to Facebook with the platform's publishing Login for Business configuration
 /// (``ManagementPlatform/facebookPublishLoginConfigurationID``) and hands the code to the API, which exchanges it with
@@ -82,6 +103,28 @@ public struct SocialAccountsClient: Sendable {
 
     public let session: AudienceManagementSession
     public init(session: AudienceManagementSession) { self.session = session }
+
+    /// The server's switch for which networks to offer (`socialLinkProviders`, `socialLinkSandboxProviders`). A server
+    /// without it, or one that fails, offers ``SocialLinkAvailability/none``.
+    public func availability() async -> SocialLinkAvailability {
+        struct Response: Decodable, Sendable {
+            let socialLinkProviders: [String]
+            let socialLinkSandboxProviders: [String]
+        }
+        do {
+            let response = try await session.graphQL(
+                "query StaffSocialLinkProviders { socialLinkProviders socialLinkSandboxProviders }", as: Response.self)
+            return SocialLinkAvailability(everyone: Set(response.socialLinkProviders),
+                                          sandbox: Set(response.socialLinkSandboxProviders))
+        } catch {
+            return .none
+        }
+    }
+
+    /// The networks this install offers to link: ``availability()`` for ``InstallSource/current``.
+    public func offeredProviders() async -> Set<String> {
+        await availability().providers(for: InstallSource.current)
+    }
 
     /// The listing's Facebook, Instagram and Bluesky accounts, linked or not. Empty for someone who doesn't manage it.
     public func accounts(of owner: Owner) async throws -> LinkedSocialAccounts {

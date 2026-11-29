@@ -103,3 +103,19 @@ private func socialAccounts(_ stub: Stub) -> SocialAccountsClient {
     #expect(items.first(where: { $0.name == "publish" })?.value == "1")
     #expect(items.first(where: { $0.name == "app" })?.value == "com.audiencekit.Backstage")
 }
+
+@Test func theServerSwitchSaysWhichNetworksEachInstallOffers() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{"socialLinkProviders":[],"socialLinkSandboxProviders":["instagram"]}}"#) }
+    let availability = await socialAccounts(stub).availability()
+    #expect(availability.providers(for: .appStore).isEmpty)
+    #expect(availability.providers(for: .testFlight) == ["instagram"])
+    #expect(availability.providers(for: .unknown) == ["instagram"])
+    let body = try #require(stub.requests.last).jsonBody()
+    #expect((body["query"] as? String)?.contains("socialLinkSandboxProviders") == true)
+}
+
+@Test func aServerWithoutTheSwitchOffersNothing() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"{"errors":[{"message":"Field 'socialLinkProviders' doesn't exist on type 'Audience'"}]}"#) }
+    #expect(await socialAccounts(stub).availability() == .none)
+    #expect(SocialLinkAvailability(everyone: ["facebook"], sandbox: ["instagram"]).sandbox == ["facebook", "instagram"])
+}

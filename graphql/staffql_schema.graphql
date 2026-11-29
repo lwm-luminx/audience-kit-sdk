@@ -167,6 +167,119 @@ type AdAccount {
 }
 
 """
+A venue's or person's promotion credit (doc/AD_CREDIT.md): what it has to spend
+on promoted placements, the packs its app sells, and its latest changes. Credit never expires.
+"""
+type AdCreditAccount {
+  """
+  What it has to spend, in US cents. Below zero after a store refund of credit already spent.
+  """
+  balanceCents: Int!
+
+  """
+  Always usd.
+  """
+  currency: String!
+
+  """
+  Its latest 20 changes, newest first.
+  """
+  entries: [AdCreditEntry!]!
+
+  """
+  The network ads it paid for (bookNetworkAd), newest first, latest 20.
+  """
+  networkAds: [PromoPlacement!]!
+
+  """
+  Whose credit it is.
+  """
+  ownerId: ID!
+
+  """
+  What kind of thing holds it.
+  """
+  ownerKind: AdCreditOwnerKind!
+
+  """
+  The packs its app sells (Velvet for a venue, Backstage for a person), cheapest first.
+  """
+  packs: [AdCreditPack!]!
+}
+
+"""
+One change to a promotion credit balance (doc/AD_CREDIT.md): a pack bought, a
+booking paid, a booking given back, a store refund taken back, an earning or a grant.
+"""
+type AdCreditEntry {
+  """
+  Added (positive) or spent (negative), in US cents.
+  """
+  cents: Int!
+
+  """
+  When.
+  """
+  createdAt: ISO8601DateTime!
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  purchase, booking, refund, revocation (refunded by the store), earning or comp.
+  """
+  kind: String!
+
+  """
+  What it was for, when there is more to say.
+  """
+  note: String
+
+  """
+  The placement a booking or refund was for.
+  """
+  promoPlacementId: ID
+
+  """
+  app_store, google_play, stripe or comp, for a purchase or grant.
+  """
+  source: String
+}
+
+"""
+Whose promotion credit it is (doc/AD_CREDIT.md).
+"""
+enum AdCreditOwnerKind {
+  """
+  A talent listing: its owner and managers buy for it, in Backstage.
+  """
+  PERSON
+
+  """
+  A venue: its owner and admins buy for it, in Velvet.
+  """
+  VENUE
+}
+
+"""
+A pack of promotion credit an app sells as a consumable in-app purchase
+(doc/AD_CREDIT.md). Its store price matches its credit.
+"""
+type AdCreditPack {
+  """
+  How much credit it adds, in US cents.
+  """
+  cents: Int!
+
+  """
+  The App Store (and, for Velvet, Google Play) product to buy.
+  """
+  productId: ID!
+}
+
+"""
 Someone's cover for one night at a venue, and their pass. See CoverPass for the QR code.
 """
 type Admission implements ICharge & Node {
@@ -191,6 +304,11 @@ type Admission implements ICharge & Node {
   createdAt: ISO8601DateTime!
 
   """
+  A multi-day pass: the nights it was used, in order. Empty for any other pass.
+  """
+  days: [AdmissionDay!]!
+
+  """
   The event that night, if it set the cover.
   """
   event: Event
@@ -206,6 +324,11 @@ type Admission implements ICharge & Node {
   id: ID!
 
   """
+  When a door last saw the holder's ID match a multi-day pass.
+  """
+  idMatchedAt: ISO8601DateTime
+
+  """
   Whether the buyer can refund it themselves: paid, not scanned in, and the night isn't over.
   """
   isRefundable: Boolean!
@@ -216,7 +339,12 @@ type Admission implements ICharge & Node {
   kind: AdmissionKindEnum!
 
   """
-  The local date of the cover night.
+  A multi-day pass's last night; null for one night.
+  """
+  lastNight: ISO8601Date
+
+  """
+  The local date of the cover night (a multi-day pass: its first).
   """
   night: ISO8601Date!
 
@@ -292,6 +420,31 @@ type AdmissionConnection {
 }
 
 """
+A night a multi-day pass was used: where the door first let them in, and when.
+"""
+type AdmissionDay {
+  """
+  When they were first let in.
+  """
+  checkedInAt: ISO8601DateTime!
+
+  """
+  The night.
+  """
+  night: ISO8601Date!
+
+  """
+  How many times doors scanned it that night.
+  """
+  scanCount: Int!
+
+  """
+  Where they were first let in that night.
+  """
+  venue: Venue!
+}
+
+"""
 An edge in a connection.
 """
 type AdmissionEdge {
@@ -319,6 +472,11 @@ enum AdmissionKindEnum {
   A cover pass to enter the venue.
   """
   COVER
+
+  """
+  A pass for every night of an event at every venue taking part (MultiDayPasses).
+  """
+  MULTI_DAY
 }
 
 """
@@ -3615,9 +3773,14 @@ What holds an entitlement (doc/ENTITLEMENTS.md). An audience's flow down to what
 """
 enum EntitlementOwnerKind {
   """
-  An audience (its admins buy for it, in Focus).
+  An audience (its admins buy for it, in Focus or Arbiter).
   """
   AUDIENCE
+
+  """
+  An Arbiter node: a worker device's token (its audience's admins buy it, in Arbiter).
+  """
+  NODE
 
   """
   A talent listing (its owner and managers buy for it, in Backstage).
@@ -3772,6 +3935,38 @@ locale. Items linked to an event roll up to its venue, series, locale and people
 union EntityLinkTarget = Event | EventSeries | Locale | Person | Venue
 
 """
+An organization's Equipment & Photography add-on (doc/EQUIPMENT_ADDON.md): its
+own Lumière tenant for event photos and its own equipment tenant for gear
+check-out and returns.
+"""
+type EquipmentAddon {
+  """
+  The Backstage subscription that buys it for the organization.
+  """
+  appStoreProductId: String!
+
+  """
+  Whether the organization holds the add-on now.
+  """
+  held: Boolean!
+
+  """
+  Its Lumière tenant's subdomain, once provisioned.
+  """
+  lumiereSubdomain: String
+
+  """
+  Its Lumière tenant (and equipment tenant) id.
+  """
+  lumiereTenantId: ID
+
+  """
+  Its tenants' status: active, past_due, suspended (lapsed) or closed (cancelled); null before it was ever provisioned.
+  """
+  status: String
+}
+
+"""
 Track metadata reported by venue equipment.
 """
 type EquipmentTrack {
@@ -3915,6 +4110,17 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   credits: [Credit!]!
 
   """
+  Its crew and crew rooms (doc/EVENT_PASSES.md). Null without a large-event pass, or for anyone who may not manage it.
+  """
+  crew: EventCrew @endpoint(in: [STAFF])
+
+  """
+  Its crew rooms the signed-in user is in, once it has a large-event pass
+  (doc/EVENT_PASSES.md): one per role, holding its organizers and the crew with that role.
+  """
+  crewRooms: [Room!]! @endpoint(in: [STAFF])
+
+  """
   Description of the event.
   """
   description: String
@@ -3923,6 +4129,11 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   When the event ends.
   """
   endAt: ISO8601DateTime
+
+  """
+  The large-event pass redeemed on it (doc/EVENT_PASSES.md). Null when it has none, or for anyone who may not manage it.
+  """
+  eventPass: EventPass @endpoint(in: [STAFF])
 
   """
   The recurring series it is an occurrence of.
@@ -3967,6 +4178,17 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   locale: Locale
 
   """
+  Its multi-day pass (buyMultiDayPass): every night of it at every venue taking part. Null when it has none.
+  """
+  multiDayPass: MultiDayPass
+
+  """
+  The signed-in user on its crew (volunteer mode, doc/EVENT_PASSES.md): roles,
+  standing, crew code secret and shifts. Null when not on it.
+  """
+  myCrew: EventCrewMember @endpoint(in: [STAFF])
+
+  """
   The display name: the override when one is set, otherwise the name.
   """
   name: String
@@ -3980,6 +4202,13 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   The series date it stands for, even when it's been moved.
   """
   occurrenceOn: ISO8601Date
+
+  """
+  The shifts the signed-in user may sign up for (signUpForCrewShift): those of
+  the roles they hold, approved, that haven't ended, soonest first, theirs and
+  full ones included.
+  """
+  openCrewShifts: [EventCrewShift!]! @endpoint(in: [STAFF])
 
   """
   Display ordering value.
@@ -4334,6 +4563,211 @@ type EventCoverView implements IEventCover {
 }
 
 """
+An event's crew and crew rooms, once it has a large-event pass
+(doc/EVENT_PASSES.md): the people working it with their roles, a room per role,
+and the roles to offer.
+"""
+type EventCrew {
+  """
+  The code people join it with in Backstage (/v1/crew/:code), asking for joinRole; null when closed.
+  """
+  joinCode: String
+
+  """
+  The role someone joining with the code asks for.
+  """
+  joinRole: String
+
+  """
+  Everyone on it or asking to be, applied first, then by name.
+  """
+  members: [EventCrewMember!]!
+
+  """
+  The roles to offer: suggested ones, those its rooms are for and those its crew hold.
+  """
+  roles: [EventCrewRole!]!
+
+  """
+  Its crew rooms, suggested ones first.
+  """
+  rooms: [Room!]!
+
+  """
+  Its shifts, soonest first.
+  """
+  shifts: [EventCrewShift!]!
+}
+
+"""
+Someone working an event with a large-event pass, with their roles (doc/EVENT_PASSES.md). Work rooms show full names.
+"""
+type EventCrewMember {
+  """
+  Their picture.
+  """
+  avatarUrl: PhotoURL
+
+  """
+  When their crew code was first scanned at the event.
+  """
+  checkedInAt: ISO8601DateTime
+
+  """
+  When they joined or applied.
+  """
+  createdAt: ISO8601DateTime!
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  Whether staff have looked at their physical ID in person. Nothing from the ID is kept.
+  """
+  idChecked: Boolean!
+
+  """
+  Their full name.
+  """
+  name: String
+
+  """
+  Signs their rotating crew code (HMV1, the cover pass scheme): only for
+  themselves, so Backstage shows the code with no signal.
+  """
+  passSecret: String
+
+  """
+  Their role keys (ops, av, bar, safety, volunteer, vip, ...).
+  """
+  roles: [String!]!
+
+  """
+  The shifts they are on, soonest first.
+  """
+  shifts: [EventCrewShift!]!
+
+  """
+  Where they stand.
+  """
+  status: EventCrewMemberStatus!
+
+  """
+  Their job in their own words ("Stage manager").
+  """
+  title: String
+
+  """
+  Their user's UUID.
+  """
+  userId: ID!
+}
+
+"""
+Where someone stands on an event's crew (doc/EVENT_PASSES.md).
+"""
+enum EventCrewMemberStatus {
+  """
+  Asked to join; in no room yet.
+  """
+  APPLIED
+
+  """
+  On the crew: in the rooms of their roles.
+  """
+  APPROVED
+
+  """
+  Turned down.
+  """
+  DECLINED
+
+  """
+  Taken off the crew.
+  """
+  REMOVED
+}
+
+"""
+A role on an event's crew (doc/EVENT_PASSES.md): suggested, or the organizer's own.
+"""
+type EventCrewRole {
+  """
+  Its key (av, ops, front-of-house, ...).
+  """
+  key: String!
+
+  """
+  How many approved crew hold it.
+  """
+  memberCount: Int!
+
+  """
+  What to call it: its room's title, or a suggested name.
+  """
+  name: String!
+
+  """
+  Whether AudienceKit suggests it.
+  """
+  suggested: Boolean!
+}
+
+"""
+A shift on an event's crew (volunteer mode, doc/EVENT_PASSES.md): a role's
+people at a stage or area for a while. Crew holding the role sign up; the
+organizer assigns anyone on the crew.
+"""
+type EventCrewShift {
+  """
+  When it ends.
+  """
+  endsAt: ISO8601DateTime!
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  Who is on it.
+  """
+  members: [EventCrewMember!]!
+
+  """
+  How many people it needs.
+  """
+  needed: Int!
+
+  """
+  How many more it needs.
+  """
+  openSpots: Int!
+
+  """
+  The role whose crew work it.
+  """
+  role: String!
+
+  """
+  The stage or area it is at.
+  """
+  stageZone: StageZone
+
+  """
+  When it starts.
+  """
+  startsAt: ISO8601DateTime!
+
+  """
+  What it is ("Gate 3 wristbands").
+  """
+  title: String
+}
+
+"""
 An edge in a connection.
 """
 type EventEdge {
@@ -4458,6 +4892,179 @@ enum EventListingOrigin {
   Created on the partner, which owns its details.
   """
   PARTNER
+}
+
+"""
+A large-event pass an organization bought (doc/EVENT_PASSES.md): unspent until
+redeemed on one of its events, where it raises the attendee cap and unlocks
+stages, screens, ads and logistics.
+"""
+type EventPass {
+  """
+  How many people an event with it holds.
+  """
+  attendeeCap: Int!
+
+  """
+  When it was bought or granted.
+  """
+  createdAt: ISO8601DateTime!
+
+  """
+  The event it is redeemed on.
+  """
+  event: Event
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  The organization that owns it.
+  """
+  personId: ID!
+
+  """
+  What was paid, in US cents; null for a grant.
+  """
+  priceCents: Int
+
+  """
+  When it went on its event.
+  """
+  redeemedAt: ISO8601DateTime
+
+  """
+  Whether it can come back off its event (releaseEventPass): until the event starts.
+  """
+  releasable: Boolean!
+
+  """
+  app_store, stripe or comp.
+  """
+  source: String!
+
+  """
+  Where it is.
+  """
+  status: EventPassStatus!
+
+  """
+  Its tier.
+  """
+  tier: EventPassTier!
+}
+
+"""
+An organization's large-event passes (doc/EVENT_PASSES.md): those it holds, the
+tiers on sale and what an event without one holds.
+"""
+type EventPassAccount {
+  """
+  How many people an event without a pass holds.
+  """
+  freeCap: Int!
+
+  """
+  The tiers on sale, smallest first.
+  """
+  offers: [EventPassOffer!]!
+
+  """
+  Its passes, unspent first, then redeemed, newest first (not unpaid checkouts or refunded ones).
+  """
+  passes: [EventPass!]!
+
+  """
+  The organization.
+  """
+  personId: ID!
+
+  """
+  How many it can redeem now.
+  """
+  unspentCount: Int!
+}
+
+"""
+A large-event pass tier on sale (doc/EVENT_PASSES.md): flat per event up to four days long.
+"""
+type EventPassOffer {
+  """
+  How many people an event with it holds.
+  """
+  attendeeCap: Int!
+
+  """
+  Its price, in US cents, the same in the app and on the web.
+  """
+  priceCents: Int!
+
+  """
+  The Backstage App Store consumable to buy, or null when it is sold on the web only (startEventPassCheckout).
+  """
+  productId: ID
+
+  """
+  Which tier.
+  """
+  tier: EventPassTier!
+
+  """
+  Whether it is sold on the web (startEventPassCheckout).
+  """
+  web: Boolean!
+}
+
+"""
+Where a large-event pass is (doc/EVENT_PASSES.md).
+"""
+enum EventPassStatus {
+  """
+  A web checkout not paid yet.
+  """
+  AWAITING_PAYMENT
+
+  """
+  On its event.
+  """
+  REDEEMED
+
+  """
+  Refunded: no longer usable.
+  """
+  REVOKED
+
+  """
+  Paid for, on no event: ready to redeem.
+  """
+  UNSPENT
+}
+
+"""
+A large-event pass tier, by how many people the event holds (doc/EVENT_PASSES.md).
+"""
+enum EventPassTier {
+  """
+  Up to 10,000 people.
+  """
+  CROWD_10K
+
+  """
+  Up to 1,000 people.
+  """
+  CROWD_1K
+
+  """
+  Up to 5,000 people.
+  """
+  CROWD_5K
+
+  """
+  Over 10,000 people: its own cap under a negotiated agreement, granted by AudienceKit ("talk to us").
+  """
+  CUSTOM
 }
 
 """
@@ -4920,6 +5527,13 @@ type EventRSVP implements IEventRSVP {
   ): EventAttendeeConnection! @requires(permissions: ["rsvp:read:self", "rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
 
   """
+  How many people it holds: the free cap, or its large-event pass's tier
+  (doc/EVENT_PASSES.md). A new ATTENDING answer is refused once it is full;
+  ticket holders and the listing are never limited.
+  """
+  capacity: Int!
+
+  """
   How many are going.
   """
   count: Int!
@@ -4928,6 +5542,11 @@ type EventRSVP implements IEventRSVP {
   How many are going, interested and holding tickets. Its staff only.
   """
   counts: RSVPCounts @requires(permissions: ["rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
+
+  """
+  Whether everyone it holds is going (count reached capacity).
+  """
+  full: Boolean!
 
   """
   The signed-in user's answer: ATTENDING when they hold a ticket, UNSURE when signed out.
@@ -6686,6 +7305,13 @@ interface IEventRSVP @mixin(extensionKey: "rsvp", field: "rsvp", null: false, on
   ): EventAttendeeConnection! @requires(permissions: ["rsvp:read:self", "rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
 
   """
+  How many people it holds: the free cap, or its large-event pass's tier
+  (doc/EVENT_PASSES.md). A new ATTENDING answer is refused once it is full;
+  ticket holders and the listing are never limited.
+  """
+  capacity: Int!
+
+  """
   How many are going.
   """
   count: Int!
@@ -6694,6 +7320,11 @@ interface IEventRSVP @mixin(extensionKey: "rsvp", field: "rsvp", null: false, on
   How many are going, interested and holding tickets. Its staff only.
   """
   counts: RSVPCounts @requires(permissions: ["rsvp:read:*", "rsvp:read:mine", "rsvp:read:my_troupes", "rsvp:read:venue"])
+
+  """
+  Whether everyone it holds is going (count reached capacity).
+  """
+  full: Boolean!
 
   """
   The signed-in user's answer: ATTENDING when they hold a ticket, UNSURE when signed out.
@@ -8813,9 +9444,19 @@ log and shows it to law enforcement on request.
 """
 type IdCheckPolicy {
   """
+  Whether the venue may keep each guest's age for the visit (Venue.doorIdKeepsAge; Arizona, A.R.S. 4-241(I)(2)).
+  """
+  ageOptIn: Boolean!
+
+  """
   The law it follows, e.g. "Utah Code 32B-1-407".
   """
   citation: String
+
+  """
+  Whether the state treats a valid scan relied on in good faith as a defence; the log of results is the proof.
+  """
+  defense: Boolean!
 
   """
   The age a check must show.
@@ -8823,9 +9464,37 @@ type IdCheckPolicy {
   drinkingAge: Int!
 
   """
+  Whether the venue checks IDs at its door (Venue.doorIdChecks). When false,
+  Velvet hides the ID tools and the API refuses ID checks there.
+  """
+  enabled: Boolean!
+
+  """
   The state or province, e.g. "UT"; null when unknown.
   """
   jurisdiction: String
+
+  """
+  Whether the log keeps each guest's age (Utah by law, or where the venue turned doorIdKeepsAge on).
+  """
+  keepsAge: Boolean!
+
+  """
+  Whether the log keeps the card's details (name, birth date, expiry, gender,
+  issuer; Utah, by law) or only whether it passed (everywhere else).
+  """
+  keepsDetails: Boolean!
+
+  """
+  What the door must tell guests: NONE, SIGN (post noticeText at the door, e.g.
+  Nebraska) or CONSENT (ask the guest before scanning, e.g. Georgia).
+  """
+  notice: String!
+
+  """
+  The sign to post, or what to ask, when notice is not NONE.
+  """
+  noticeText: String
 
   """
   How long the log keeps a check before deleting it.
@@ -11997,6 +12666,51 @@ input MoneyInput {
 }
 
 """
+An event's multi-day pass: good for each of its nights at the door of every venue taking part.
+"""
+type MultiDayPass {
+  """
+  What the event gets for one pass.
+  """
+  amount: Money!
+
+  """
+  The Hot Mess fee.
+  """
+  fee: Money!
+
+  """
+  Its first night.
+  """
+  firstNight: ISO8601Date!
+
+  """
+  Its last night.
+  """
+  lastNight: ISO8601Date!
+
+  """
+  How many nights it covers.
+  """
+  nights: Int!
+
+  """
+  Whether the apps can take the payment.
+  """
+  payable: Boolean!
+
+  """
+  What the buyer pays, all in.
+  """
+  total: Money!
+
+  """
+  The venues whose doors take it: the event's own and those of the events under it.
+  """
+  venues: [Venue!]!
+}
+
+"""
 A public performance license a venue holds for the music it plays: from a rights
 organization, or through its music service. The venue's own record; AudienceKit
 doesn't check it with the licensor.
@@ -12337,6 +13051,98 @@ type MusixmatchKey {
   Whether the last check found the key may serve line-timed lyrics (Musixmatch's Grow plan and up).
   """
   synced: Boolean!
+}
+
+"""
+A network ad showing at a venue (doc/NETWORK_ADS.md): a sponsor's slide on its
+Velvet screens or card on its Tonight page, bought by the venue-week. Shown the
+same to everyone there; nothing about the viewer chose it.
+"""
+type NetworkAd {
+  """
+  A line under the headline.
+  """
+  body: String
+
+  """
+  What it's for: venue, event, community, health, employment, small_business, charity.
+  """
+  category: String!
+
+  """
+  What it says.
+  """
+  headline: String!
+
+  """
+  Unique identifier.
+  """
+  id: ID!
+
+  """
+  What the picture shows.
+  """
+  imageAlt: String
+
+  """
+  A 16:9 poster; the card is cut from it.
+  """
+  imageUrl: String
+
+  """
+  What to mark it with: "Ad · <sponsor>".
+  """
+  label: String!
+
+  """
+  Where a tap or the poster's QR code goes.
+  """
+  linkUrl: String
+
+  """
+  Who it's from.
+  """
+  sponsorName: String!
+}
+
+"""
+Where a network ad shows at a venue (doc/NETWORK_ADS.md), priced per venue-week.
+"""
+enum NetworkAdSpot {
+  """
+  Both, from one creative: $18 a venue-week.
+  """
+  BOTH
+
+  """
+  A card on the venue's Tonight page, after the lineup: $8 a venue-week.
+  """
+  TONIGHT_CARD
+
+  """
+  A full-screen slide in the venue's Velvet screen loop: $12 a venue-week.
+  """
+  VENUE_SCREEN
+}
+
+"""
+Whether a venue carries network ads (doc/NETWORK_ADS.md).
+"""
+enum NetworkAdsSetting {
+  """
+  Ads until it pays for Velvet (or its audience covers it); paying makes it ad-free.
+  """
+  DEFAULT
+
+  """
+  It carries none. A venue that pays for Velvet; otherwise only AudienceKit sets it.
+  """
+  OFF
+
+  """
+  It carries them to earn half of what its spots sell for, as credit.
+  """
+  ON
 }
 
 """
@@ -13046,6 +13852,12 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   adAccount: AdAccount @requires(permissions: ["audience:write:*"]) @endpoint(in: [STAFF])
 
   """
+  Its promotion credit, bought in Backstage and spent on promoting its gigs
+  (doc/AD_CREDIT.md). Those who manage the listing only.
+  """
+  adCredit: AdCreditAccount @requires(permissions: ["people:write:mine", "people:admin:*"]) @endpoint(in: [STAFF])
+
+  """
   The instance's IArticles mixin. Left out of the schema where its module isn't installed.
   """
   articles: IArticles!
@@ -13081,6 +13893,17 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   page that the audience offers, or null for none. Never pushed.
   """
   donateTarget: DonationTarget
+
+  """
+  Its Equipment & Photography add-on (doc/EQUIPMENT_ADDON.md). Those who manage the listing only.
+  """
+  equipmentAddon: EquipmentAddon @requires(permissions: ["people:write:mine", "people:admin:*"]) @endpoint(in: [STAFF])
+
+  """
+  Its large-event passes, bought in Backstage or on the web and redeemed on its
+  events (doc/EVENT_PASSES.md). Those who manage the listing only.
+  """
+  eventPasses: EventPassAccount @requires(permissions: ["people:write:mine", "people:admin:*"]) @endpoint(in: [STAFF])
 
   """
   The instance's IPersonEvents mixin. Left out of the schema where its module isn't installed.
@@ -13244,6 +14067,17 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   screenBannerUrl: PhotoURL
 
   """
+  How many people may be on its team (PersonaSeats): 3 unless the audience's
+  admins gave it more. People already on a member performer's own team don't take a seat.
+  """
+  seatLimit: Int! @requires(permissions: ["people:write:*", "people:write:mine"]) @endpoint(in: [STAFF])
+
+  """
+  How many seats its invited and active members take.
+  """
+  seatsUsed: Int! @requires(permissions: ["people:write:*", "people:write:mine"]) @endpoint(in: [STAFF])
+
+  """
   Their tags that are tribes you identify with too: in the DNC app, a
   candidate's issues you share, to highlight (never to filter). Only you see
   which you picked; empty when signed out.
@@ -13254,19 +14088,19 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
   Its social links on networks AudienceKit can post to, connected or not
   (connectSocialFacebook, connectSocialBluesky). Its managers only; empty for everyone else.
   """
-  socialAccounts: [SocialAccount!]! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  socialAccounts: [SocialAccount!]! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Its automatic post plan in the audience (saveSocialAutopostPlan), if it has one. Its managers only.
   """
-  socialAutopostPlan: SocialAutopostPlan @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  socialAutopostPlan: SocialAutopostPlan @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Whether it holds the social_posting entitlement (Backstage’s $5/month
   subscription), bought for it or held by its audience, which its own managers
   need to plan automatic posts. Its managers only; false for everyone else.
   """
-  socialPostingEntitled: Boolean! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  socialPostingEntitled: Boolean! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Posts it sent or scheduled to its social accounts, newest first. Its managers only.
@@ -13276,7 +14110,7 @@ type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Nod
     How many, at most 100.
     """
     limit: Int = 25
-  ): [SocialPost!]! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+  ): [SocialPost!]! @requires(permissions: ["people:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
 
   """
   Their own connected Spotify account, which reads the playlists they own on
@@ -14073,6 +14907,11 @@ enum PersonaRole {
   Everything, and the only one who can hand the persona over.
   """
   OWNER
+
+  """
+  Posts to its connected social accounts, and nothing else: a social media team.
+  """
+  SOCIAL
 
   """
   In its back of house, as staff.
@@ -15268,6 +16107,11 @@ type PromoPlacement implements IPromoContent {
   citySize: String
 
   """
+  A direct screen deal, answered by the host venue rather than AudienceKit (reviewScreenDeal).
+  """
+  directDeal: Boolean!
+
+  """
   The rate card discount it carries, if any.
   """
   discount: String
@@ -15332,6 +16176,11 @@ type PromoPlacement implements IPromoContent {
   The locales it shows in; empty is everywhere.
   """
   localeIds: [ID!]!
+
+  """
+  A network ad's spot (doc/NETWORK_ADS.md); null for others.
+  """
+  networkSpot: NetworkAdSpot
 
   """
   When its Checkout was paid.
@@ -15423,6 +16272,11 @@ type PromoPlacement implements IPromoContent {
   Tags the viewer's venue or event must carry for it to show; empty is anywhere.
   """
   tagIds: [ID!]!
+
+  """
+  The venues a network ad shows at; empty for others.
+  """
+  targetVenueIds: [ID!]!
 
   """
   The rate card venue tier it was priced at; null when not booked from the card.
@@ -16566,7 +17420,7 @@ type Room {
   ): RoomMessageConnection!
 
   """
-  The name of the venue, event or locale.
+  The name of the venue, event or locale; a crew room's title and its event ("AV · Spokane Pride Festival").
   """
   name: String
 
@@ -16581,9 +17435,24 @@ type Room {
   pinned: [RoomMessage!]!
 
   """
+  A crew room's role key (av, ops, ...): who on the crew is in it.
+  """
+  role: String
+
+  """
   The series it's on, for a room every night of a series shares (EventSeries.roomMode SHARED).
   """
   series: EventSeries
+
+  """
+  The stages a crew room is linked to: its lineup shows theirs. Empty for other rooms.
+  """
+  stageZones: [StageZone!]!
+
+  """
+  A crew room's own name ("AV").
+  """
+  title: String
 
   """
   The venue it is on, or the event's venue; null for a locale's room.
@@ -16912,6 +17781,13 @@ enum RoomKind {
   The private room of the people working a venue or an event: its venue's managers, hosts and performers.
   """
   BACK_OF_HOUSE
+
+  """
+  An event's crew room for one role (ops, AV, bar, safety, volunteers, VIP or
+  the organizer's own): the event's organizers and the crew holding that role
+  (doc/EVENT_PASSES.md).
+  """
+  CREW
 }
 
 """
@@ -16957,6 +17833,11 @@ enum RoomMemberRole {
   One of the audience's admins.
   """
   ADMIN
+
+  """
+  On the event's crew with the crew room's role.
+  """
+  CREW
 
   """
   Manages a host of the event or of its series.
@@ -17244,18 +18125,18 @@ type SafetyAlert {
   """
   Its crisis audit log, oldest first: the counselor on it and the audience's admins only; empty for everyone else.
   """
-  auditEntries: [SafetyAuditEntry!]! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  auditEntries: [SafetyAuditEntry!]! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Whether you may join it as its crisis counselor (joinSafetyAlertAsCounselor):
   licensed in the venue's state, covering the venue, and nobody else is its counselor yet.
   """
-  canJoinAsCounselor: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  canJoinAsCounselor: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   When its counselor closed it.
   """
-  cappedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  cappedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   When it was closed or cancelled.
@@ -17300,7 +18181,7 @@ type SafetyAlert {
   """
   The event that was on when it was sent.
   """
-  event: Event @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  event: Event @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Why it needs a look.
@@ -17320,22 +18201,22 @@ type SafetyAlert {
   """
   Its thread is kept past close (holdSafetyAlert) instead of deleted.
   """
-  held: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  held: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   When the hold was placed.
   """
-  heldAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  heldAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Why it's kept.
   """
-  holdBasis: SafetyAlertHoldBasis @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  holdBasis: SafetyAlertHoldBasis @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Why the AI host raised it for the guest (Glam fast lane); null when the guest sent it themselves.
   """
-  hostContext: SafetyAlertHostContext @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  hostContext: SafetyAlertHostContext @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Its UUID.
@@ -17346,7 +18227,7 @@ type SafetyAlert {
   Whether you are its crisis counselor: you alone close it, decide whether it's
   kept, take the venue's staff out and reveal who someone is.
   """
-  isCounselor: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  isCounselor: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Its private thread, oldest first.
@@ -17356,7 +18237,7 @@ type SafetyAlert {
   """
   How staff closed it.
   """
-  outcome: SafetyAlertOutcome @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  outcome: SafetyAlertOutcome @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Where in the venue they are.
@@ -17387,7 +18268,7 @@ type SafetyAlert {
   """
   Kept until this day, then deleted; null while held with no day set.
   """
-  retainUntil: ISO8601Date @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  retainUntil: ISO8601Date @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   What the team decided.
@@ -17412,17 +18293,17 @@ type SafetyAlert {
   """
   Whether this device or session has opened it (seeSafetyAlert).
   """
-  seenByMe: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  seenByMe: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   What staff noted when they closed it.
   """
-  staffNote: String @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  staffNote: String @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   When the counselor took the venue's staff out of the guest's side of the thread; staff keep staff-only notes.
   """
-  staffRemovedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder"]) @endpoint(in: [STAFF])
+  staffRemovedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Where it stands.
@@ -19923,9 +20804,10 @@ type StaffMutation {
   (doc/ENTITLEMENTS.md): the transaction's JWS (Transaction.jwsRepresentation),
   bought with the owner's ID as its appAccountToken. The API checks Apple's
   signature and that the product is sold for that kind of owner (an audience
-  plan in Focus, social posting in Backstage, Velvet in Velvet), then answers
-  the entitlement it grants. An audience is bought for by its admins, a person
-  by those who manage the listing, a venue by its owner and managers, a user by themselves.
+  plan in Focus, social posting in Backstage, Velvet in Velvet, an AI node in
+  Arbiter), then answers the entitlement it grants. An audience or an Arbiter
+  node is bought for by the audience's admins, a person by those who manage the
+  listing, a venue by its owner and managers, a user by themselves.
   """
   recordStorePurchase(
     """
@@ -20964,6 +21846,28 @@ type TippingView implements ITipping {
 }
 
 """
+A Soapbox publisher's event listed in Tonight's "Around here tonight" row
+(doc/PUBLISHER_PLAN.md). Its ticket or RSVP link goes straight to the organizer;
+AudienceKit takes no commission on its sales.
+"""
+type TonightListing {
+  """
+  The event, starting tonight nearby.
+  """
+  event: Event!
+
+  """
+  What the row shows above it: "Listed by <masthead>".
+  """
+  label: String!
+
+  """
+  The publication that lists it.
+  """
+  publication: Publication!
+}
+
+"""
 A music track or podcast episode published by a person.
 """
 type Track implements Node {
@@ -21434,6 +22338,11 @@ type UserState {
   listings: ViewerListings! @endpoint(in: [AUDIENCE, STAFF])
 
   """
+  Network ads waiting for review, oldest first (reviewNetworkAd). AudienceKit administrators only; empty for everyone else.
+  """
+  networkAdsToReview: [PromoPlacement!]! @endpoint(in: [STAFF])
+
+  """
   Where their own venues and talent listings (createOwnVenue, createOwnPerson)
   work: open this /v1/audience/<id>/staffql for every Velvet and Backstage tool
   on them. Never listed in staffAudiences; null until they have one.
@@ -21719,6 +22628,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   activity: VenueActivity @requires(permissions: ["venues:read:mine", "venues:read:venue"])
 
   """
+  Its promotion credit, bought in Velvet and spent on promoted cards (doc/AD_CREDIT.md). Its owner and admins only.
+  """
+  adCredit: AdCreditAccount @requires(permissions: ["venues:admin:mine", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
   Whether it is flagged for adult content: its posters and TV marquee may use the adult-venue slogan lines.
   """
   adultVenue: Boolean!
@@ -21732,6 +22646,13 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   Whether it closed for good: kept for its history, listed nowhere.
   """
   archived: Boolean!
+
+  """
+  In Tonight (the general app), up to three events starting tonight within about
+  2 km, listed by Soapbox publishers on the publisher plan, for the page of the
+  venue the guest is at. Empty in other audiences and where the venue turned it off.
+  """
+  aroundHereTonight: [TonightListing!]!
 
   """
   The instance's IArticles mixin. Left out of the schema where its module isn't installed.
@@ -21763,6 +22684,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   places them at the venue. The apps show "Get help" only then.
   """
   canSendSafetyAlert: Boolean!
+
+  """
+  Whether network ads show here now (doc/NETWORK_ADS.md): its setting, whether it pays for Velvet, and its audience.
+  """
+  carriesNetworkAds: Boolean! @endpoint(in: [STAFF])
 
   """
   The instance's IVenueChat mixin. Left out of the schema where its module isn't installed.
@@ -21820,6 +22746,18 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   distanceTolerance: Int!
 
   """
+  Whether its door checks IDs in Velvet: scanning the barcode on a licence,
+  typing one in, and the ID log (doc/DOOR_ID_CHECKS.md). Off unless a manager
+  turns it on (updateVenue doorIdChecks).
+  """
+  doorIdChecks: Boolean! @endpoint(in: [STAFF])
+
+  """
+  Whether its ID log keeps each guest's age for the visit (Arizona only, IdCheckPolicy.ageOptIn); off by default.
+  """
+  doorIdKeepsAge: Boolean! @endpoint(in: [STAFF])
+
+  """
   Changes to its details, newest first: what, when and through what.
   """
   editHistory(
@@ -21840,6 +22778,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   declaring it (@mixin(tag:)). Only those whose module is installed.
   """
   facets: [String!]!
+
+  """
+  The fire marshal's posted occupancy, as the venue entered it. Sizes it for the
+  rate card (promoTier) unless the audience set a tier.
+  """
+  fireOccupancy: Int @endpoint(in: [STAFF])
 
   """
   Messages in its room from the last two days that the audience's AI host
@@ -22017,6 +22961,23 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   name: String
 
   """
+  Network ads running here today for a spot, in today's order
+  (doc/NETWORK_ADS.md). Empty where it doesn't carry them: a venue that pays for
+  Velvet is ad-free unless it opts in.
+  """
+  networkAds(
+    """
+    VENUE_SCREEN for Velvet's loop, TONIGHT_CARD for the Tonight page.
+    """
+    spot: NetworkAdSpot!
+  ): [NetworkAd!]!
+
+  """
+  Whether it carries network ads: DEFAULT (until it pays), ON (to earn) or OFF.
+  """
+  networkAdsSetting: NetworkAdsSetting! @endpoint(in: [STAFF])
+
+  """
   Its display order.
   """
   order: Int!
@@ -22086,7 +23047,7 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
 
   """
   Its rate card tier (small, mid, large), which its own promoted cards are
-  priced at; the cheapest until the audience sets one.
+  priced at: the audience's choice, else sized by its fire occupancy, else the cheapest.
   """
   promoTier: String! @endpoint(in: [STAFF])
 
@@ -22176,6 +23137,26 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   screenBackdrops: [ScreenBackdrop!]!
 
   """
+  Whether its screens show community and Pride network ads, wherever the event is. Off unless it turns it on.
+  """
+  screenCommunityAds: Boolean! @endpoint(in: [STAFF])
+
+  """
+  Its own weekly price, in cents, for a direct deal on its screens (bookNetworkAd direct); null when it sells none.
+  """
+  screenDealWeekCents: Int @endpoint(in: [STAFF])
+
+  """
+  Direct deals for its screens waiting for its answer (reviewScreenDeal), oldest first. Its managers only.
+  """
+  screenDealsToReview: [PromoPlacement!]! @requires(permissions: ["venues:read:mine", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
+  Whether its screens show other venues' network ads and events from its own audience. Off unless it turns it on.
+  """
+  screenVenueAds: Boolean! @endpoint(in: [STAFF])
+
+  """
   The wind-down on its screens tonight: the one showing now, else the next one;
   null when none is due. Its managers and devices only.
   """
@@ -22234,6 +23215,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   The instance's IVenueTickets mixin. Left out of the schema where its module isn't installed.
   """
   tickets: IVenueTickets!
+
+  """
+  Whether Tonight shows publishers' nearby listings (aroundHereTonight) on this
+  venue's page. On unless the venue turned it off.
+  """
+  tonightListings: Boolean! @endpoint(in: [STAFF])
 
   """
   The instance's IVenueTrivia mixin. Left out of the schema where its module isn't installed.
@@ -22887,6 +23874,16 @@ input VenueInput {
   distanceTolerance: Int
 
   """
+  Whether its door checks IDs in Velvet (Venue.doorIdChecks).
+  """
+  doorIdChecks: Boolean
+
+  """
+  Whether its ID log keeps each guest's age (Venue.doorIdKeepsAge).
+  """
+  doorIdKeepsAge: Boolean
+
+  """
   The linked public group’s display name.
   """
   facebookGroupName: String
@@ -22900,6 +23897,12 @@ input VenueInput {
   Its Facebook Page's ID or username, from Query.facebook.search. An empty string unlinks it.
   """
   facebookPage: String
+
+  """
+  The fire marshal's posted occupancy (Venue.fireOccupancy). Sizes the venue for
+  the rate card unless its tier is set. Null clears it.
+  """
+  fireOccupancy: Int
 
   """
   Its Google place ID, from Query.places.search or Google Maps. Its address and
@@ -22957,6 +23960,11 @@ input VenueInput {
   name: String
 
   """
+  Whether it carries network ads (Venue.networkAdsSetting).
+  """
+  networkAds: NetworkAdsSetting
+
+  """
   Lower comes first.
   """
   order: Int
@@ -22991,6 +23999,21 @@ input VenueInput {
   requestsCutoffMinutes: Int
 
   """
+  Lets its screens show community and Pride network ads (Venue.screenCommunityAds).
+  """
+  screenCommunityAds: Boolean
+
+  """
+  Its weekly price, in cents, for direct deals on its screens; null stops selling them.
+  """
+  screenDealWeekCents: Int
+
+  """
+  Lets its screens show other venues' network ads and events from its own audience (Venue.screenVenueAds).
+  """
+  screenVenueAds: Boolean
+
+  """
   Its profiles (Instagram, TikTok, ...), all of them. Replaces the ones it has;
   an empty list removes them. Its Facebook Page is facebookPage.
   """
@@ -23017,6 +24040,11 @@ input VenueInput {
   The audience's tags on it, all of them: tags left out are taken off. Admins only.
   """
   tagIds: [ID!]
+
+  """
+  Whether Tonight shows publishers' nearby listings on its page (Venue.tonightListings).
+  """
+  tonightListings: Boolean
 
   """
   Public: full details. Community: basics.

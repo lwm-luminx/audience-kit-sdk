@@ -487,10 +487,14 @@ public actor AudienceManagementSession {
     }
 
     /// With `everyAudience`, a super admin also gets every other audience (`?every_audience=true`), for Arbiter, which
-    /// works for any audience they run; an API from before it ignores the parameter.
-    public func choices(everyAudience: Bool = false) async throws -> [ManagementChoice] {
+    /// works for any audience they run; an API from before it ignores the parameter. With `teams` (Backstage), the
+    /// audiences they're on a listing's team in (`team`, naming the listings) or crew an event of (`crew`, naming the
+    /// events) come too (`?teams=true`).
+    public func choices(everyAudience: Bool = false, teams: Bool = false) async throws -> [ManagementChoice] {
         struct Response: Decodable { let choices: [ManagementChoice] }
-        let query = everyAudience ? [URLQueryItem(name: "every_audience", value: "true")] : []
+        var query: [URLQueryItem] = []
+        if everyAudience { query.append(URLQueryItem(name: "every_audience", value: "true")) }
+        if teams { query.append(URLQueryItem(name: "teams", value: "true")) }
         let data = try await observing {
             try await client.data(for: APIRequest(path: "/v1/admin/choices", queryItems: query))
         }
@@ -710,4 +714,84 @@ public enum OnboardingOutcome: Sendable, Hashable {
     case joined(OnboardingAcceptance)
     /// They asked to own an existing listing: a curator approves or declines it, and nothing is granted yet.
     case requested(OnboardingPreview)
+}
+
+// MARK: - Joining an event's crew (volunteer mode)
+
+/// What a crew join code says, without signing in (`GET /v1/crew/:code`): the event, its audience and venue, and the
+/// role joining asks for.
+public struct CrewJoinPreview: Decodable, Sendable, Hashable {
+    public struct Event: Decodable, Sendable, Hashable {
+        public let id: String
+        public let name: String?
+        public let startAt: String?
+        public let endAt: String?
+        enum CodingKeys: String, CodingKey { case id, name, startAt = "start_at", endAt = "end_at" }
+    }
+    public struct Venue: Decodable, Sendable, Hashable {
+        public let id: String
+        public let name: String?
+    }
+    public let event: Event
+    public let audience: ManagedAudience
+    public let venue: Venue?
+    /// The role key joining asks for (`volunteer` unless the organizer chose another).
+    public let role: String
+    /// What the crew call that role ("Volunteers").
+    public let roleName: String?
+    enum CodingKeys: String, CodingKey { case event, audience, venue, role, roleName = "role_name" }
+}
+
+/// What joining a crew answers (`POST /v1/crew/:code/join`): the session is now in the event's audience, and they're
+/// on its crew as `status` (`applied` until the organizer approves them).
+public struct CrewJoinResult: Sendable, Hashable {
+    public let audience: ManagedAudience
+    public let eventID: String
+    public let eventName: String?
+    public let memberID: String
+    public let status: String
+    public let roles: [String]
+}
+
+extension AudienceManagementSession {
+    /// A join code from what someone typed or scanned: the code itself, or a link ending in it
+    /// (`.../crew/ABCD2345`). Upper-cased, nil when nothing code-like is left.
+    public static func crewJoinCode(from text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let last = trimmed.split(separator: "/").last.map(String.init) ?? trimmed
+        let code = last.split(separator: "?").first.map(String.init)?.uppercased() ?? ""
+        return code.count >= 4 && code.allSatisfy({ $0.isLetter || $0.isNumber }) ? code : nil
+    }
+
+    /// What a crew join code says, without signing in. An unknown, closed or ended code throws the API's one message
+    /// ("This crew code has ended. …").
+    public func crewJoinPreview(code: String) async throws -> CrewJoinPreview {
+        let data = try await observing {
+            try await client.data(for: APIRequest(path: "/v1/crew/\(code)", authenticated: false))
+        }
+        return try Self.decode(CrewJoinPreview.self, from: data)
+    }
+
+    /// Asks to join the event's crew with its code: the API swaps the session for one in the event's audience, which
+    /// becomes this session's chosen audience, as ``choose(_:)`` does.
+    public func joinCrew(code: String) async throws -> CrewJoinResult {
+        struct Response: Decodable {
+            struct Tenant: Decodable { let audience: ManagedAudience }
+            struct Member: Decodable { let id: String; let status: String; let roles: [String] }
+            struct Event: Decodable { let id: String; let name: String? }
+            let tenant: Tenant
+            let member: Member
+            let event: Event
+        }
+        let data = try await observing {
+            try await client.data(for: APIRequest(method: "POST", path: "/v1/crew/\(code)/join"))
+        }
+        let response = try Self.decode(Response.self, from: data)
+        try await client.adopt(credential: Self.credential(from: data))
+        try audienceStore?.save(response.tenant.audience)
+        bind(to: response.tenant.audience.id)
+        return CrewJoinResult(audience: response.tenant.audience, eventID: response.event.id,
+                              eventName: response.event.name, memberID: response.member.id,
+                              status: response.member.status, roles: response.member.roles)
+    }
 }

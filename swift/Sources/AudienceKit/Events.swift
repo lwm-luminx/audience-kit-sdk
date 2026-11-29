@@ -167,8 +167,10 @@ public struct Event: Codable, Sendable, Hashable, Identifiable {
     public var isHostedByJockey: Bool { (hosts ?? []).isEmpty && !jockeyTitles.isEmpty }
     /// Who performs or speaks at it; nil without the People module.
     public var lineup: [EventPerson]? { people?.lineup?.nodes.compactMap { $0 } }
-    /// Where to buy tickets elsewhere, if anywhere; nil without the Ticketing module.
-    public var ticketURL: URL? { tickets?.url.flatMap(URL.init(string:)) }
+    /// Where to buy tickets elsewhere, if anywhere; nil without the Ticketing module. From a server with
+    /// `tickets { buyUrl }` it's AudienceKit's link that counts the click and tags the ticket page for its platform's
+    /// affiliate program; the page as entered otherwise.
+    public var ticketURL: URL? { (tickets?.buyUrl ?? tickets?.url).flatMap(URL.init(string:)) }
     /// Every way in on sale, whichever module sells it: tickets on its partner listings and its night's cover.
     /// Nil without the Ticketing module.
     public var ticketOffers: [AdmissionOffer]? { tickets?.offers?.nodes }
@@ -223,6 +225,7 @@ public struct Event: Codable, Sendable, Hashable, Identifiable {
         var url: String?
         var offers: OfferNodes?
         var cover: CoverMixin?
+        var buyUrl: String?
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -369,7 +372,8 @@ extension Queries {
     /// The Ticketing module's part of an event, with the Cover module's charge when the audience has it.
     static func eventTicketsFields(_ shape: SchemaShape) -> String {
         let cover = shape.has("EventTickets", "cover") ? " cover { charge { \(coverChargeFields) } }" : ""
-        return "tickets { url offers { nodes { \(admissionOfferFields) } }\(cover) }"
+        let buy = shape.has("EventTickets", "buyUrl") ? " buyUrl(source: \"ios\")" : ""
+        return "tickets { url\(buy) offers { nodes { \(admissionOfferFields) } }\(cover) }"
     }
 
     /// An event: its own fields, then those of the Venues, RSVP, People and Ticketing modules the audience has.

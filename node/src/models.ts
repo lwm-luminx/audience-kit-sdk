@@ -436,6 +436,8 @@ export interface AdmissionOffer {
 /** The Ticketing module's part of an event: where to buy tickets, every offer and (with Cover) the night's cover. */
 export interface EventTickets {
   url?: string | null;
+  /** AudienceKit's link that counts the click and tags the ticket page for its platform's affiliate program. */
+  buyUrl?: string | null;
   offers?: Connection<AdmissionOffer> | null;
   cover?: { charge?: CoverCharge | null } | null;
 }

@@ -289,6 +289,12 @@ type Admission implements ICharge & Node {
   amount: Money!
 
   """
+  Whether the viewer can send it to a friend now (sendAdmission): they hold it,
+  it's paid, nothing in its purchase has been scanned and the night isn't over.
+  """
+  canSend: Boolean!
+
+  """
   When the door first scanned it.
   """
   checkedInAt: ISO8601DateTime
@@ -314,9 +320,20 @@ type Admission implements ICharge & Node {
   event: Event
 
   """
-  The Hot Mess fee.
+  The guest service fee it was sold with, for every unit in it; refunded with it.
   """
   fee: Money!
+
+  """
+  What to call fee at checkout: "Service fee" for the guest service fee on a
+  cover, coat check or ticket, "Card fee" on a tip; null when fee is zero.
+  """
+  feeLabel: String
+
+  """
+  Who sent it to its holder, when a friend sent it.
+  """
+  giftedBy: Profile
 
   """
   Unique identifier.
@@ -327,6 +344,11 @@ type Admission implements ICharge & Node {
   When a door last saw the holder's ID match a multi-day pass.
   """
   idMatchedAt: ISO8601DateTime
+
+  """
+  Whether its holder got it from someone else rather than paying.
+  """
+  isGift: Boolean!
 
   """
   Whether the buyer can refund it themselves: paid, not scanned in, and the night isn't over.
@@ -359,9 +381,20 @@ type Admission implements ICharge & Node {
   passSecret: String
 
   """
+  The card processing fee passed through at cost, when it's part of total: total
+  less amount and fee. Show amount, fee and processing as lines under total, which leads.
+  """
+  processing: Money!
+
+  """
   The buyer: their name for the door and the console, their picture so the door can match faces.
   """
   profile: Profile!
+
+  """
+  How many the purchase was for, including any sent to friends.
+  """
+  purchaseQuantity: Int!
 
   """
   Number of covers in this admission.
@@ -372,6 +405,11 @@ type Admission implements ICharge & Node {
   How many times the door has scanned it.
   """
   scanCount: Int!
+
+  """
+  Sent by link and not claimed yet: the sender can take it back with cancelAdmissionSend.
+  """
+  sentPending: Boolean!
 
   """
   Current payment status.
@@ -2586,9 +2624,20 @@ type CoatCheck implements ICharge {
   amount: Money!
 
   """
-  The platform fee.
+  The guest service fee, on top of the coat check and part of total.
   """
   fee: Money!
+
+  """
+  What to call fee at checkout: "Service fee" for the guest service fee on a
+  cover, coat check or ticket, "Card fee" on a tip; null when fee is zero.
+  """
+  feeLabel: String
+
+  """
+  How the service fee is worked out, e.g. "$0.50 per coat check".
+  """
+  feeRate: String
 
   """
   The night this coat check applies.
@@ -2604,6 +2653,12 @@ type CoatCheck implements ICharge {
   Supported payment mechanisms, e.g. ["apple_pay", "card"].
   """
   paymentMechanisms: [String!]!
+
+  """
+  The card processing fee passed through at cost, when it's part of total: total
+  less amount and fee. Show amount, fee and processing as lines under total, which leads.
+  """
+  processing: Money!
 
   """
   What the buyer pays per coat, all in.
@@ -2975,15 +3030,31 @@ type CoverCharge implements IAdmissionOffer & ICharge {
   event: Event
 
   """
-  The Hot Mess fee in it. Part of total when the buyer pays fees; taken from the
-  cover when the venue does. Zero when it is paid at the door.
+  The guest service fee (GuestFee), on top of the cover and part of total: the
+  venue keeps all of amount. Zero when it is paid at the door.
   """
   fee: Money!
+
+  """
+  What to call fee at checkout: "Service fee" for the guest service fee on a
+  cover, coat check or ticket, "Card fee" on a tip; null when fee is zero.
+  """
+  feeLabel: String
+
+  """
+  How the service fee is worked out, e.g. "$1.00 per cover"; null when there is none.
+  """
+  feeRate: String
 
   """
   When the cover starts, local time, e.g. 21:00.
   """
   from: TimeOfDay
+
+  """
+  A lower price per cover for an order of at least its minQuantity covers; null when there is none.
+  """
+  groupRate: CoverGroupRate
 
   """
   The night it is for. A night runs 6am to 6am, so 1am Saturday is Friday night.
@@ -3009,6 +3080,12 @@ type CoverCharge implements IAdmissionOffer & ICharge {
   What it costs the buyer, all in (the lowest price for tickets). Null when the seller does not say.
   """
   price: Money
+
+  """
+  The card processing fee passed through at cost, when it's part of total: total
+  less amount and fee. Show amount, fee and processing as lines under total, which leads.
+  """
+  processing: Money!
 
   """
   Its sliding scale, when the buyer chooses what to pay; null for a fixed cover. amount is then the suggested amount.
@@ -3052,18 +3129,51 @@ type CoverCharge implements IAdmissionOffer & ICharge {
 }
 
 """
-Who pays the card fee and the Hot Mess fee on a cover.
+Who pays the card processing fee on a cover. The guest service fee is always
+paid by the buyer, on top of the cover, so it never comes out of the venue's price.
 """
 enum CoverFeePayer {
   """
-  Added to the price, so the venue receives the full cover.
+  Card processing is added at cost, so the venue receives the full cover.
   """
   BUYER
 
   """
-  Taken from the cover, so the buyer pays the round price.
+  The venue pays card processing out of the cover; the buyer pays the cover plus the service fee.
   """
   VENUE
+}
+
+"""
+A cover's group rate: a lower price per cover when one order is for at least
+minQuantity covers. buyCover applies it on its own when quantity reaches
+minQuantity. The guest service fee stays per cover, on the group price.
+"""
+type CoverGroupRate {
+  """
+  What the venue gets per cover at the group rate.
+  """
+  amount: Money!
+
+  """
+  The guest service fee per cover at the group rate.
+  """
+  fee: Money!
+
+  """
+  How many covers in one order earn it.
+  """
+  minQuantity: Int!
+
+  """
+  Card processing per cover passed through at cost, when part of total.
+  """
+  processing: Money!
+
+  """
+  What the buyer pays per cover at the group rate, all in.
+  """
+  total: Money!
 }
 
 """
@@ -3074,6 +3184,16 @@ type CoverNight {
   That night's cover in cents: 0 for none, null for the usual.
   """
   coverCents: Int
+
+  """
+  A group rate that night: the price per cover, in cents.
+  """
+  coverGroupCents: Int
+
+  """
+  A group rate that night: how many covers in one order earn it.
+  """
+  coverGroupSize: Int
 
   """
   A sliding scale that night: the most, in cents.
@@ -4552,6 +4672,16 @@ type EventCoverView implements IEventCover {
   charge: CoverCharge
 
   """
+  Its own group rate: the price per cover, in cents.
+  """
+  groupCents: Int
+
+  """
+  Its own group rate: how many covers in one order earn it; null for none.
+  """
+  groupSize: Int
+
+  """
   Its own sliding scale: the most, in cents.
   """
   maxCents: Int
@@ -4789,7 +4919,8 @@ admins; null for everyone else.
 """
 type EventListing implements IAdmissionOffer & Node {
   """
-  The link to send a buyer to its page: our redirect that counts the click and tags it for the partner's affiliate program (doc/TICKET_AFFILIATES.md).
+  The link to send a buyer to its page: our redirect that counts the click and
+  tags it for the partner's affiliate program (doc/TICKET_AFFILIATES.md).
   """
   buyUrl(
     """
@@ -5881,7 +6012,9 @@ The local Ticketing implementation of an event's tickets.
 """
 type EventTickets implements IEventTickets {
   """
-  The link to send a buyer to: our redirect that counts the click and tags the ticket page for its platform's affiliate program (doc/TICKET_AFFILIATES.md). Null when there is no web ticket page.
+  The link to send a buyer to: our redirect that counts the click and tags the
+  ticket page for its platform's affiliate program (doc/TICKET_AFFILIATES.md).
+  Null when there is no web ticket page.
   """
   buyUrl(
     """
@@ -6972,6 +7105,18 @@ interface ICharge {
   fee: Money!
 
   """
+  What to call fee at checkout: "Service fee" for the guest service fee on a
+  cover, coat check or ticket, "Card fee" on a tip; null when fee is zero.
+  """
+  feeLabel: String
+
+  """
+  The card processing fee passed through at cost, when it's part of total: total
+  less amount and fee. Show amount, fee and processing as lines under total, which leads.
+  """
+  processing: Money!
+
+  """
   What the buyer pays, all in.
   """
   total: Money!
@@ -7043,6 +7188,16 @@ interface IEventCover @mixin(extensionKey: "cover", field: "cover", null: false,
   The cover at its venue that night. Null when there's none, or when it sells tickets (tickets.url).
   """
   charge: CoverCharge
+
+  """
+  Its own group rate: the price per cover, in cents.
+  """
+  groupCents: Int
+
+  """
+  Its own group rate: how many covers in one order earn it; null for none.
+  """
+  groupSize: Int
 
   """
   Its own sliding scale: the most, in cents.
@@ -7450,7 +7605,9 @@ and every offer from any module, like tickets { offers } and tickets { cover }.
 """
 interface IEventTickets @facet(tag: "tickets") @mixin(extensionKey: "ticketing", field: "tickets", null: false, on: ["Event"]) {
   """
-  The link to send a buyer to: our redirect that counts the click and tags the ticket page for its platform's affiliate program (doc/TICKET_AFFILIATES.md). Null when there is no web ticket page.
+  The link to send a buyer to: our redirect that counts the click and tags the
+  ticket page for its platform's affiliate program (doc/TICKET_AFFILIATES.md).
+  Null when there is no web ticket page.
   """
   buyUrl(
     """
@@ -8457,7 +8614,8 @@ The cover module's viewer state: the viewer's cover passes and the doors they wo
 """
 interface IUserStateCover @mixin(extensionKey: "cover", field: "cover", null: false, on: ["UserState"]) @endpoint(in: [AUDIENCE, STAFF]) {
   """
-  The viewer's cover passes in the audience, newest first (at most 100).
+  The viewer's cover passes in the audience, and passes they sent by link that
+  nobody has claimed yet, newest first (at most 100).
   """
   admissions(
     """
@@ -8691,6 +8849,16 @@ interface IVenueCover @mixin(extensionKey: "cover", field: "cover", null: false,
   from: TimeOfDay
 
   """
+  Its usual group rate: the price per cover, in cents.
+  """
+  groupCents: Int
+
+  """
+  Its usual group rate: how many covers in one order earn it; null for none.
+  """
+  groupSize: Int
+
+  """
   Its usual sliding scale: the most, in cents.
   """
   maxCents: Int
@@ -8851,6 +9019,29 @@ interface IVenueKaraoke @facet(tag: "karaoke") @mixin(extensionKey: "karaoke", f
   one (Event.karaoke). The apps show its karaoke only then.
   """
   tonight: Boolean!
+}
+
+"""
+The loyalty programs a venue honors: its own punch card or discount card, or its
+chain's (doc/LOYALTY.md). A facet: only venues that honor one have it. The
+guest's card lives on their phone, as blind-signed tokens or as the venue's own
+card number, so no one can list who holds one.
+"""
+interface IVenueLoyalty @facet(tag: "loyalty") @mixin(extensionKey: "loyalty", field: "loyalty", on: ["Venue"], tag: "loyalty") {
+  """
+  Switched-off programs too. Admins and its listing managers only.
+  """
+  allPrograms: [LoyaltyProgram!]! @requires(permissions: ["loyalty:write:mine"])
+
+  """
+  Whether the viewer can give stamps and scan rewards here: whoever can work its door.
+  """
+  canGiveStamps: Boolean!
+
+  """
+  The programs it honors now.
+  """
+  programs: [LoyaltyProgram!]!
 }
 
 """
@@ -11435,6 +11626,158 @@ type Location implements HasBanner & HasPhoto & HasTimestamps & Node {
 }
 
 """
+A loyalty program's public key for one kind of token (RSA 2048, RFC 9474
+RSABSSA-SHA384-PSS-Deterministic). Apps blind against it and check what they get back.
+"""
+type LoyaltyKey {
+  """
+  Its tokens are honored until then.
+  """
+  expiresAt: ISO8601DateTime!
+
+  """
+  The key's ID, which its tokens carry.
+  """
+  id: ID!
+
+  """
+  Whether it signs new tokens now. Older keys only check ones already held.
+  """
+  issuing: Boolean!
+
+  """
+  What it signs.
+  """
+  kind: LoyaltyTokenKind!
+
+  """
+  Base64 of its DER SubjectPublicKeyInfo.
+  """
+  publicKey: String!
+}
+
+"""
+What a loyalty program is (doc/LOYALTY.md).
+"""
+enum LoyaltyKind {
+  """
+  Holding the card earns a standing discount.
+  """
+  DISCOUNT_CARD
+
+  """
+  So many stamps earn a reward.
+  """
+  PUNCH_CARD
+}
+
+"""
+A venue's or a chain's loyalty program (doc/LOYALTY.md). The guest's card is on
+their phone: nothing here, or anywhere on the server, says who holds one.
+"""
+type LoyaltyProgram {
+  """
+  Whether it gives stamps and rewards now.
+  """
+  active: Boolean!
+
+  """
+  For the CARD provider, how the apps draw the card's number: code128, code39, ean13, qr, pdf417 or text.
+  """
+  barcodeFormat: String
+
+  """
+  The ID of the program.
+  """
+  id: ID!
+
+  """
+  For the AUDIENCEKIT provider, its public keys: the ones signing now and older ones still honored.
+  """
+  keys: [LoyaltyKey!]!
+
+  """
+  A punch card or a discount card.
+  """
+  kind: LoyaltyKind!
+
+  """
+  Its name, e.g. Stonewall Regulars.
+  """
+  name: String!
+
+  """
+  Where the guest's side lives.
+  """
+  provider: LoyaltyProvider!
+
+  """
+  What a full card earns, e.g. A free well drink.
+  """
+  reward: String
+
+  """
+  Stamps for one reward.
+  """
+  stampsRequired: Int
+
+  """
+  The venue's small print.
+  """
+  terms: String
+
+  """
+  For the EXTERNAL provider, the vendor's page for this program.
+  """
+  url: String
+
+  """
+  For the EXTERNAL provider, the vendor's key, which the apps' adapters go by.
+  """
+  vendor: String
+
+  """
+  The venues that honor it: several for a chain.
+  """
+  venues: [Venue!]!
+}
+
+"""
+Where the guest's side of a loyalty program lives (doc/LOYALTY.md). None of them gives AudienceKit anything about the guest.
+"""
+enum LoyaltyProvider {
+  """
+  Blind-signed stamps and rewards kept on the guest's phone.
+  """
+  AUDIENCEKIT
+
+  """
+  The venue's own card: the guest scans its number, which stays on their phone and is drawn as a barcode at the bar.
+  """
+  CARD
+
+  """
+  A loyalty vendor the app talks to directly, with an ID made on the phone for this program alone.
+  """
+  EXTERNAL
+}
+
+"""
+What a loyalty key signs.
+"""
+enum LoyaltyTokenKind {
+  """
+  A full card's reward, shown to staff.
+  """
+  REWARD
+
+  """
+  One stamp on a punch card.
+  """
+  STAMP
+}
+
+"""
 When each lyric line of a track is sung, for sing-along screens, without the
 words (LyricTiming): the screen fetches the words from its own licensed source
 and takes the time of each line whose hash matches.
@@ -12705,9 +13048,19 @@ type MultiDayPass {
   amount: Money!
 
   """
-  The Hot Mess fee.
+  The guest service fee, on top of amount and part of total.
   """
   fee: Money!
+
+  """
+  "Service fee", or null when fee is zero.
+  """
+  feeLabel: String
+
+  """
+  How the service fee is worked out, e.g. "5% per ticket".
+  """
+  feeRate: String
 
   """
   Its first night.
@@ -12728,6 +13081,11 @@ type MultiDayPass {
   Whether the apps can take the payment.
   """
   payable: Boolean!
+
+  """
+  The card processing fee passed through at cost, when part of total.
+  """
+  processing: Money!
 
   """
   What the buyer pays, all in.
@@ -21590,6 +21948,12 @@ type Tip implements ICharge & Node {
   fee: Money!
 
   """
+  What to call fee at checkout: "Service fee" for the guest service fee on a
+  cover, coat check or ticket, "Card fee" on a tip; null when fee is zero.
+  """
+  feeLabel: String
+
+  """
   Unique identifier.
   """
   id: ID!
@@ -21608,6 +21972,12 @@ type Tip implements ICharge & Node {
   The performer.
   """
   person: Person!
+
+  """
+  The card processing fee passed through at cost, when it's part of total: total
+  less amount and fee. Show amount, fee and processing as lines under total, which leads.
+  """
+  processing: Money!
 
   """
   The Soapbox publication it was for, if a reader tipped one.
@@ -21757,6 +22127,18 @@ type TipQuote implements ICharge {
   The card fee the fan covers.
   """
   fee: Money!
+
+  """
+  What to call fee at checkout: "Service fee" for the guest service fee on a
+  cover, coat check or ticket, "Card fee" on a tip; null when fee is zero.
+  """
+  feeLabel: String
+
+  """
+  The card processing fee passed through at cost, when it's part of total: total
+  less amount and fee. Show amount, fee and processing as lines under total, which leads.
+  """
+  processing: Money!
 
   """
   What the fan pays.
@@ -22483,7 +22865,8 @@ The local Cover implementation of the cover module's viewer state.
 """
 type UserStateCoverView implements IUserStateCover {
   """
-  The viewer's cover passes in the audience, newest first (at most 100).
+  The viewer's cover passes in the audience, and passes they sent by link that
+  nobody has claimed yet, newest first (at most 100).
   """
   admissions(
     """
@@ -22936,6 +23319,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   Its geographic location.
   """
   location: Location
+
+  """
+  The instance's IVenueLoyalty mixin, when available. Null unless it has the loyalty facet (its facets).
+  """
+  loyalty: IVenueLoyalty
 
   """
   The Hot Mess slogan slides (by id, as in hotmess.social/marquee/slogans.json)
@@ -23531,6 +23919,16 @@ type VenueCoverView implements IVenueCover {
   from: TimeOfDay
 
   """
+  Its usual group rate: the price per cover, in cents.
+  """
+  groupCents: Int
+
+  """
+  Its usual group rate: how many covers in one order earn it; null for none.
+  """
+  groupSize: Int
+
+  """
   Its usual sliding scale: the most, in cents.
   """
   maxCents: Int
@@ -23864,7 +24262,7 @@ input VenueInput {
   coverDays: [Int!]
 
   """
-  Who pays the card and Hot Mess fees.
+  Who pays the card processing fee.
   """
   coverFeePayer: CoverFeePayer
 
@@ -23872,6 +24270,17 @@ input VenueInput {
   When the cover starts each night.
   """
   coverFrom: TimeOfDay
+
+  """
+  A group rate: the price per cover, in cents, for an order of at least
+  coverGroupSize covers. Set both, or both null for none. Not on a sliding scale.
+  """
+  coverGroupCents: Int
+
+  """
+  A group rate: how many covers in one order earn it (2 to 50).
+  """
+  coverGroupSize: Int
 
   """
   A sliding-scale cover: the most a buyer can pay, in cents. Set with coverMinCents; both null for a fixed cover.
@@ -24200,6 +24609,26 @@ type VenueLocalRules {
   When it was last approved.
   """
   verifiedAt: ISO8601DateTime
+}
+
+"""
+The local Loyalty implementation of a venue's loyalty programs.
+"""
+type VenueLoyaltyView implements IVenueLoyalty {
+  """
+  Switched-off programs too. Admins and its listing managers only.
+  """
+  allPrograms: [LoyaltyProgram!]! @requires(permissions: ["loyalty:write:mine"])
+
+  """
+  Whether the viewer can give stamps and scan rewards here: whoever can work its door.
+  """
+  canGiveStamps: Boolean!
+
+  """
+  The programs it honors now.
+  """
+  programs: [LoyaltyProgram!]!
 }
 
 """

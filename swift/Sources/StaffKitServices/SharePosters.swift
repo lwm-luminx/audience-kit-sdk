@@ -85,9 +85,49 @@ public struct SharePack: Sendable {
     public let venuePhotos: [ScreenBackdrop]
     /// Backgrounds still being made (GENERATING), newest first: the studio waits for them.
     public let pending: [Art]
+    /// A performer's ways to tip by link (Cash App, Venmo, PayPal), at most three, for their Tip poster; empty for an
+    /// event or where the tipping module is off.
+    public let tips: [Tip]
+    /// A performer's picture (avatar), for the Tip poster's round photo.
+    public let photoUrl: String?
+    /// A performer's home venue's name, printed at the foot of the Tip poster.
+    public let homeVenueName: String?
+
+    /// One way to tip, as the Tip poster prints it (audience_kit_api `components/Poster/tip.ts` posterTip).
+    public struct Tip: Sendable, Equatable {
+        /// "Cash App", "Venmo", "PayPal".
+        public let provider: String
+        /// The handle as fans type it: "$aurora", "@aurora".
+        public let handle: String
+        /// What the code opens: their tip link.
+        public let url: String
+        public init(provider: String, handle: String, url: String) {
+            self.provider = provider
+            self.handle = handle
+            self.url = url
+        }
+
+        /// From the API's tipping option (`provider` like "cashapp"), or nil without a link.
+        static func from(provider: String, handle: String?, url: String?) -> Tip? {
+            guard let url = url?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty else { return nil }
+            let lower = provider.lowercased()
+            let name = lower.contains("cash") ? "Cash App" : lower.contains("venmo") ? "Venmo"
+                : lower.contains("paypal") ? "PayPal" : provider.capitalized
+            var bare = (handle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            while bare.hasPrefix("$") || bare.hasPrefix("@") { bare.removeFirst() }
+            let shown = bare.isEmpty ? "" : name == "Cash App" ? "$\(bare)" : name == "Venmo" ? "@\(bare)"
+                : name == "PayPal" ? "paypal.me/\(bare)" : bare
+            return Tip(provider: name, handle: shown, url: url)
+        }
+    }
+
+    /// The Tip poster's band across the top: the newest painted background, else the venue's first photo, else none.
+    /// Never the performer's own banner, which has them composited in (audience_kit_api #1129).
+    public var tipBannerUrl: String? { backgrounds.first?.url ?? venuePhotos.first?.url }
 
     public init(link: URL?, title: String, when: String, place: String, performers: [Performer], art: [Art], bannerUrl: String?,
-                subjectType: String = "EVENT", subjectID: String = "", venuePhotos: [ScreenBackdrop] = [], pending: [Art] = []) {
+                subjectType: String = "EVENT", subjectID: String = "", venuePhotos: [ScreenBackdrop] = [], pending: [Art] = [],
+                tips: [Tip] = [], photoUrl: String? = nil, homeVenueName: String? = nil) {
         self.link = link
         self.title = title
         self.when = when
@@ -99,13 +139,17 @@ public struct SharePack: Sendable {
         self.subjectID = subjectID
         self.venuePhotos = Array(venuePhotos.filter { $0.hasText != true }.prefix(12))
         self.pending = pending
+        self.tips = Array(tips.prefix(3))
+        self.photoUrl = photoUrl
+        self.homeVenueName = homeVenueName
     }
 
     /// The same poster with its art read again (``TalentManagementClient/posterArt(subjectType:id:)``).
     public func with(art all: [Art]) -> SharePack {
         SharePack(link: link, title: title, when: when, place: place, performers: performers,
                   art: all.filter(\.isReady), bannerUrl: bannerUrl, subjectType: subjectType, subjectID: subjectID,
-                  venuePhotos: venuePhotos, pending: all.filter(\.isGenerating))
+                  venuePhotos: venuePhotos, pending: all.filter(\.isGenerating), tips: tips, photoUrl: photoUrl,
+                  homeVenueName: homeVenueName)
     }
 
     /// The generated backgrounds, newest first.
@@ -244,32 +288,51 @@ extension TalentManagementClient {
                                                 as: Response.self)
         guard let person = response.people.person else { return nil }
         // Their home venue's photos: its own query, since `venues` is an audience mixin a server may not have.
-        let photos = (try? await homeVenueBackdrops(personID: id)) ?? []
+        let home = try? await homeVenue(personID: id)
+        // Their tip links and picture: their own query too, since `tipping` is a module an audience may turn off.
+        let tipping = try? await tipLinks(personID: id)
         // A troupe stands as its members; a performer as themselves.
         let performers = person.members.isEmpty
             ? [SharePack.Performer(id: person.id, name: person.name, posterCutoutUrl: person.posterCutoutUrl, cutouts: person.cutouts)]
             : person.members
         return SharePack(link: response.shareLink.flatMap { URL(string: $0.url) }, title: person.name ?? "", when: "", place: "",
                          performers: performers, art: Self.ready(person.posterArt), bannerUrl: person.bannerUrl,
-                         subjectType: "PERSON", subjectID: id, venuePhotos: photos, pending: person.posterArt.filter(\.isGenerating))
+                         subjectType: "PERSON", subjectID: id, venuePhotos: home?.photos ?? [], pending: person.posterArt.filter(\.isGenerating),
+                         tips: tipping?.tips ?? [], photoUrl: tipping?.photo, homeVenueName: home?.name)
     }
 
     private static func ready(_ art: [SharePack.Art]) -> [SharePack.Art] { art.filter { $0.status == "READY" } }
 
     // MARK: Poster studio
 
-    /// The performer's home venue's screen backdrops (`Person.venues.home.screenBackdrops`), or none.
-    func homeVenueBackdrops(personID: String) async throws -> [ScreenBackdrop] {
+    /// The performer's home venue's name and screen backdrops (`Person.venues.home`), or nil without one.
+    func homeVenue(personID: String) async throws -> (name: String?, photos: [ScreenBackdrop])? {
         struct Response: Decodable, Sendable {
-            struct Home: Decodable, Sendable { let screenBackdrops: [ScreenBackdrop] }
+            struct Home: Decodable, Sendable { let name: String?; let screenBackdrops: [ScreenBackdrop] }
             struct Venues: Decodable, Sendable { let home: Home? }
             struct Person: Decodable, Sendable { let venues: Venues? }
             struct People: Decodable, Sendable { let person: Person? }
             let people: People
         }
-        let query = "query BackstageHomeVenuePhotos($id: ID!) { people { person(id: $id) { id venues { home { id \(Self.backdropFields) } } } } }"
-        return try await session.graphQL(query, variables: ["id": .string(personID)], as: Response.self)
-            .people.person?.venues?.home?.screenBackdrops ?? []
+        let query = "query BackstageHomeVenuePhotos($id: ID!) { people { person(id: $id) { id venues { home { id name \(Self.backdropFields) } } } } }"
+        guard let home = try await session.graphQL(query, variables: ["id": .string(personID)], as: Response.self)
+            .people.person?.venues?.home else { return nil }
+        return (home.name, home.screenBackdrops)
+    }
+
+    /// The performer's tip links (`tipping { options }`) and picture.
+    func tipLinks(personID: String) async throws -> (tips: [SharePack.Tip], photo: String?) {
+        struct Response: Decodable, Sendable {
+            struct Option: Decodable, Sendable { let provider: String; let handle: String?; let url: String? }
+            struct Tipping: Decodable, Sendable { let options: [Option] }
+            struct Person: Decodable, Sendable { let avatarUrl: String?; let tipping: Tipping? }
+            struct People: Decodable, Sendable { let person: Person? }
+            let people: People
+        }
+        let query = "query BackstageTipLinks($id: ID!) { people { person(id: $id) { id avatarUrl tipping { options { provider handle url } } } } }"
+        let person = try await session.graphQL(query, variables: ["id": .string(personID)], as: Response.self).people.person
+        let tips = (person?.tipping?.options ?? []).compactMap { SharePack.Tip.from(provider: $0.provider, handle: $0.handle, url: $0.url) }
+        return (tips, person?.avatarUrl)
     }
 
     static let generateBackgroundMutation = """

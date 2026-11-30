@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: room drawings (audience_kit_api doc/ROOM_DRAWINGS.md), a free prize drawing for the people at a venue.
+  `RoomDrawing` (AudienceCore) with its countdown and entry labels; guests' `roomDrawing(venueID:)`,
+  `enterRoomDrawing(id:)` and `leaveRoomDrawing(id:)` on `AudienceSession`; staff's `currentRoomDrawing`,
+  `openRoomDrawing`, `drawRoomDrawing` and `closeRoomDrawing` on `VenueManagementClient`. `VenueGames.drawing` and
+  `Showing.drawing`: an open or drawn drawing takes over the games screen. `AK_UI_TEST_ACTIVITY=drawing` and
+  `drawing_winner` show a made-up one.
 - Swift and Kotlin: `PlatformCredit.companyEIN` / `COMPANY_EIN`, Love Wins Media, Inc.'s EIN (39-3571165), beside
   the legal name, for legal pages, receipts and tax forms. The credit doesn't show it.
 - Swift: sing-along lyrics on a music service's song to the millisecond. `VenueTrackTiming` reads `startedAtMs` and

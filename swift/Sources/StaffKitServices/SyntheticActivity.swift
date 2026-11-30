@@ -1,4 +1,5 @@
 import Foundation
+import AudienceCore
 
 /// A made-up live activity for UI tests and App Store screenshots (Rick, 2026-11-22: "running a synthetic sing along /
 /// bingo game"): a bingo game whose host calls a number every few seconds, or a sing-along whose lyrics run from the
@@ -25,8 +26,8 @@ public enum SyntheticActivity {
     }
 
     /// What the screens show for `kind` (`bingo`, `sing_along`, `team_trivia` (a team question, then its answer),
-    /// `team_trivia_standings` (answered, with the standings), or `none` for nothing set) at `now`; nil for any other
-    /// kind.
+    /// `team_trivia_standings` (answered, with the standings), `drawing`, `drawing_winner`, or `none` for nothing
+    /// set) at `now`; nil for any other kind.
     public static func games(_ kind: String, now: Date = Date(), started: Date = started) -> VenueGames? {
         switch kind {
         case "none":
@@ -46,9 +47,25 @@ public enum SyntheticActivity {
             return VenueGames(trivia: teamTrivia(now: started.addingTimeInterval(600), started: started),
                               activity: VenueLiveActivity(kind: VenueLiveActivity.trivia), followsActivity: true,
                               standings: teamStandings)
+        case "drawing":
+            return VenueGames(followsActivity: true, drawing: drawing(now: now, started: started, drawn: false))
+        case "drawing_winner":
+            return VenueGames(followsActivity: true, drawing: drawing(now: now, started: started, drawn: true))
         default:
             return nil
         }
+    }
+
+    /// A room drawing for the screens: open with entries ticking up and fifteen minutes on the clock, or with its
+    /// winner up. The prize and the winner are made up.
+    static func drawing(now: Date, started: Date, drawn: Bool) -> RoomDrawing {
+        let entries = 37 + max(0, Int(now.timeIntervalSince(started) / 6))
+        return RoomDrawing(id: "synthetic-drawing", prize: "A bottle of bubbly for your table",
+                           claimNote: "Show your phone at the bar by 1 AM",
+                           drawsAt: ISO8601.string(from: started.addingTimeInterval(15 * 60)),
+                           state: drawn ? RoomDrawing.drawn : RoomDrawing.open, entryCount: entries,
+                           winnerName: drawn ? "Jamie R." : nil,
+                           enterURL: "https://hotmess.social/venues/00000000-0000-0000-0000-000000000000/drawing")
     }
 
     /// The demo's teams (made-up names).

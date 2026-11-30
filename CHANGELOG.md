@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: guests' side of food and drink pickup (0.124.0; audience_kit_api doc/PICKUP_ORDERS.md "Guests"). `PickupOrder`
+  (AudienceCore) with `statusLine`, `pickupPlace` and `normalizedNumber`; `AudienceSession.myPickupOrders(venueID:)`,
+  `followPickupOrder(venueID:number:)` and `unfollowPickupOrder(venueID:number:)`. A guest can follow a number staff
+  haven't started yet (`waiting`). `VenuePickupOrder.Status` gains `waiting` too. Not compiled in CI: needs a Mac.
 - Swift and Kotlin: the rest of loyalty (0.123.0; audience_kit_api doc/LOYALTY.md, "Discount cards", "Claim codes",
   "Activity tokens", "Digital tips"). `LoyaltyWallet` gains discount cards on tokens (`discountCard`,
   `claimDiscountCard`, `renewDiscountCard`, `removeDiscountPass`), stamps for days in the app (`collectActivity`, the

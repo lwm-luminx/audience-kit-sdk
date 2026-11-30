@@ -12,7 +12,7 @@ import FoundationNetworking
 /// One order on the pickup board. `label` names who it's for the way Hot Mess does (first name and initial) or a
 /// table, never a full name.
 public struct VenuePickupOrder: Decodable, Sendable, Hashable, Identifiable {
-    public enum Status: String, Decodable, Sendable { case making, ready, collected, canceled }
+    public enum Status: String, Decodable, Sendable { case waiting, making, ready, collected, canceled }
 
     public var id: String
     public var number: String

@@ -26310,8 +26310,8 @@ interface IKaraokeNight @facet(tag: "karaoke") @mixin(extensionKey: "karaoke", f
 
   """
   Where the venue's screens (its one QR) and the staff apps send singers: the
-  event's own link with a karaoke subpath, <audience site>/events/<id>/karaoke,
-  which says how to sign up that night. Null when the event has no audience site.
+  event's live page, <audience site>/events/<id>/live, which says how to sign up
+  that night. Null when the event has no audience site.
   """
   scanUrl: String
 
@@ -28917,8 +28917,8 @@ type KaraokeNightView implements IKaraokeNight {
 
   """
   Where the venue's screens (its one QR) and the staff apps send singers: the
-  event's own link with a karaoke subpath, <audience site>/events/<id>/karaoke,
-  which says how to sign up that night. Null when the event has no audience site.
+  event's live page, <audience site>/events/<id>/live, which says how to sign up
+  that night. Null when the event has no audience site.
   """
   scanUrl: String
 
@@ -39044,7 +39044,8 @@ type Mutation {
   """
   Follows tonight's open order with this number at a venue: you get a
   notification when it's ready, and the screens name it for you by first name
-  and initial unless staff named it already.
+  and initial unless staff named it already. A number staff haven't started yet
+  waits (off the screens) until they do. Up to 3 open orders at a venue.
   """
   followPickupOrder(
     """
@@ -47204,12 +47205,12 @@ type PickupOrder {
   readyAt: ISO8601DateTime
 
   """
-  Who reports it: staff (Velvet) or a POS, e.g. toast.
+  Who reports it: staff (Velvet), a POS (e.g. toast), or guest while it waits for staff.
   """
   source: String!
 
   """
-  making, ready, collected or canceled.
+  waiting (a guest follows a number staff have not started; off the screens), making, ready, collected or canceled.
   """
   status: String!
 }
@@ -47257,6 +47258,11 @@ input PickupOrderFollowInput {
   A unique identifier for the client performing the mutation.
   """
   clientMutationId: String
+
+  """
+  True stops following it: no notification, and the screens stop naming you. An order staff never started goes.
+  """
+  leave: Boolean = false
 
   """
   The order number on your receipt, e.g. 42.
@@ -65374,6 +65380,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   but its managers.
   """
   musixmatch: MusixmatchKey @requires(permissions: ["venues:write:mine", "venues:write:venue"])
+
+  """
+  The food and drink orders you follow here tonight (followPickupOrder), newest
+  first: open ones and ones collected. Empty signed out.
+  """
+  myPickupOrders: [PickupOrder!]!
 
   """
   The venue's name, or its Facebook page's.

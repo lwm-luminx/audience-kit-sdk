@@ -3,6 +3,12 @@
 The PHP SDK (`php/`) keeps its own version, in `src/AudienceKit.php` (`AudienceKit::VERSION`), apart from the Swift
 and Kotlin SDKs' `VERSION` and the Ruby gem's. Releases are tagged `php/<version>`.
 
+## 0.3.0 (2026-11-30)
+
+- `signInWithAppToken($appToken, $device)`: sign someone in with a JWT your own app issued, for apps that already have
+  accounts. The audience adds your app as a trusted issuer in the admin console first. Needs the API's
+  `POST /v1/token/exchange`.
+
 ## 0.2.0 (2026-11-24)
 
 The PHP SDK catches up with the Swift, Kotlin, Node, Python and Rust SDKs (Rick, 2026-11-24: "build out the PHP sdk

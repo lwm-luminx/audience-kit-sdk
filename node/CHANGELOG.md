@@ -2,6 +2,12 @@
 
 The `audience-kit` npm package keeps its own version, separate from the Swift and Kotlin SDKs' `VERSION`.
 
+## 0.5.4 (2026-11-30)
+
+- `client.signInWithAppToken(appToken, device)`: sign someone in with a JWT your own app issued, for apps that already
+  have accounts. The audience adds your app as a trusted issuer in the admin console first. Needs the API's
+  `POST /v1/token/exchange`.
+
 ## 0.4.0 (2026-11-26)
 
 What a consumer website asks the API, moved here from hotmess.social so its pages use the SDK instead of their own

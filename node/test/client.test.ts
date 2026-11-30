@@ -113,6 +113,24 @@ describe("sign-in", () => {
     });
   });
 
+  it("signs in with a token the app issued", async () => {
+    const { client, stub } = makeClient(() => json(200, credential), { token: null });
+    await client.signInWithAppToken("app-jwt", device);
+    expect(stub.last.path).toBe("/v1/token/exchange");
+    expect(stub.last.header("Authorization")).toBeUndefined();
+    expect(stub.last.json()).toEqual({
+      subject_token: "app-jwt",
+      host: "hotmess.admin.audiencekit.com",
+      device: { type: "node", ...device },
+    });
+  });
+
+  it("rejects an app token the API refuses", async () => {
+    const { client } = makeClient(() => json(401, { error: "UNAUTHENTICATED", message: "That token was already used", reason: "replayed" }), { token: null });
+    const error = await rejects(client.signInWithAppToken("app-jwt", device));
+    expect(error.code).toBe("SIGN_IN_REJECTED");
+  });
+
   it("connects Google to the signed-in account without ending the session on refusal", async () => {
     const { client, stub, store } = makeClient(() => json(400, { error: "google_taken", message: "That Google account signs in elsewhere." }));
     const error = await rejects(client.connectGoogle("id-token", device));

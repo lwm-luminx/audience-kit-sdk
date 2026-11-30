@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Sign-in with a token the host app issued, for apps that already have their own accounts: Swift
+  `AudienceSession.signIn(appToken:device:)`, Kotlin `AudienceKitClient.signInWithAppToken(appToken, device)`. The app
+  signs a short-lived JWT for the person (`iss`, `sub`, `aud`, `exp`, and `jti` when the audience asks for one-time
+  tokens) and the API trades it for an AudienceKit session in that audience only, once the audience has added the app
+  as a trusted issuer in the admin console. A refused token is `SIGN_IN_REJECTED`. Needs the API's
+  `POST /v1/token/exchange` (audience_kit_api, "App sign-in").
 - Swift: Backstage's Tip poster. A performer's `SharePack` carries their tip links (`tips`: Cash App, Venmo, PayPal
   with the handle as fans type it, at most three), picture (`photoUrl`) and home venue's name (`homeVenueName`), each
   from its own best-effort query since `tipping` and `venues` are modules. `tipBannerUrl` is the band across the top:

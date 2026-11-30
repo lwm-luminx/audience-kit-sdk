@@ -103,6 +103,20 @@ Sign-in can fail with code `SIGN_IN_REJECTED` (the Facebook, Apple or Google tok
 or from an app the audience doesn't use) or `SIGN_IN_FAILED` (the message is
 the API's).
 
+### Sign in with your app's own accounts
+
+When the app already signs people in, it can skip Facebook, Apple and Google: have your server sign a short-lived JWT
+for the person (`iss`, `sub`, `aud`, `exp`, and a `jti` for one-time tokens) and trade it:
+
+```swift
+let result = try await client.signIn(appToken: jwtFromYourServer, device: device)
+```
+
+The audience adds your app first, under **Settings > App sign-in** in the admin console: your issuer, the audience
+value your tokens carry, and your JWKS URL or public key. The API checks the signature and claims and answers with a
+session in that audience only; people are matched by your `sub`, never by email or name. A refused token is
+`SIGN_IN_REJECTED`.
+
 ### Sign in with Google
 
 No Google SDK needed. Create an **iOS** OAuth client for the app's bundle ID in

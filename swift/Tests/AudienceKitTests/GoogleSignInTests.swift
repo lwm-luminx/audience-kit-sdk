@@ -103,6 +103,34 @@ private func formFields(_ request: RecordedRequest) -> [String: String] {
         #expect(try await client.credential()?.token == "jwt-g")
     }
 
+    @Test func signsInWithATokenTheAppIssued() async throws {
+        let stub = Stub { request in .json(status: 200, body: googleTokenJSON(request)) }
+        let client = googleClient(stub, token: "jwt-1")
+
+        let result = try await client.signIn(appToken: "app-jwt", device: device)
+
+        #expect(result.userId == "u-2")
+        let request = try #require(stub.requests.first)
+        #expect(request.path == "/v1/token/exchange")
+        #expect(request.header("Authorization") == nil)
+        let body = try request.jsonBody()
+        #expect(body["subject_token"] as? String == "app-jwt")
+        #expect(body["host"] as? String == "hotmess.social")
+        #expect((body["device"] as? [String: Any])?["identifier"] as? String == "device-1")
+        #expect(try await client.credential()?.token == "jwt-g")
+    }
+
+    @Test func aRefusedAppTokenIsARejectedSignIn() async throws {
+        let refusal = #"{"error":"UNAUTHENTICATED","message":"That token was already used","reason":"replayed"}"#
+        let stub = Stub { _ in .json(status: 401, body: refusal) }
+        let client = googleClient(stub)
+
+        await #expect(throws: AudienceKitError.signInRejected) {
+            try await client.signIn(appToken: "app-jwt", device: device)
+        }
+        #expect(try await client.credential() == nil)
+    }
+
     @Test func connectsGoogleWithTheCurrentSession() async throws {
         let stub = Stub { request in .json(status: 200, body: googleTokenJSON(request, userId: "u-1")) }
         let client = googleClient(stub, token: "jwt-1")

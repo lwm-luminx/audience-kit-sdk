@@ -42,6 +42,21 @@ final class ParityTest extends TestCase
         self::assertFalse($this->sent()->hasHeader('Authorization'));
     }
 
+    public function testSignInWithAppToken(): void
+    {
+        $this->respond(self::SERVICE_JSON + ['userId' => 'u']);
+        $session = $this->session(new Configuration(host: 'hotmess.social'));
+        $credential = $session->signInWithAppToken('app-jwt', new DeviceDescription('server'));
+        self::assertSame('u', $credential->userId);
+        self::assertSame('/v1/token/exchange', $this->sent()->getUri()->getPath());
+        self::assertSame(
+            ['subject_token' => 'app-jwt', 'host' => 'hotmess.social',
+             'device' => ['identifier' => 'server', 'type' => 'web']],
+            $this->sentJson(),
+        );
+        self::assertFalse($this->sent()->hasHeader('Authorization'));
+    }
+
     public function testConnectGoogleNeedsASession(): void
     {
         $this->respond(self::SERVICE_JSON + ['userId' => 'u']);

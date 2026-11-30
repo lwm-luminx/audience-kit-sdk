@@ -235,6 +235,74 @@ class SignInTest {
     }
 
     @Test
+    fun anAppTokenGoesAsItIsWithNothingAboutThePerson() = runTest {
+        val stub = StubTransport { StubTransport.json(200, """{"token":"jwt-app","userId":"u-app","audienceId":"$AUDIENCE_ID","role":"member","endpoint":"https://api.audiencekit.test/graphql"}""") }
+        val (client, _) = makeClient(stub, token = null)
+        val jwt = "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL2FwcC5leGFtcGxlIn0.c2ln-bmF0_dXJl"
+
+        client.signInWithAppToken(jwt, device)
+
+        val body = stub.requests.single().jsonBody()
+        assertEquals(jwt, body.string("subject_token"))
+        // The API takes who they are from the token alone: no name, email or ID goes beside it.
+        assertEquals(setOf("subject_token", "host", "device"), body.keys)
+    }
+
+    @Test
+    fun anAppTokenLeavesTheHostOutWhenTheAppHasNone() = runTest {
+        val stub = StubTransport { StubTransport.json(200, """{"token":"jwt-app","userId":"u-app","audienceId":"$AUDIENCE_ID","role":"member","endpoint":"https://api.audiencekit.test/graphql"}""") }
+        val (client, _) = makeClient(stub, host = null, token = null)
+
+        client.signInWithAppToken("app-jwt", device)
+
+        assertNull(stub.requests.single().jsonBody().string("host"))
+    }
+
+    @Test
+    fun anAppTokenReplacesTheSessionThatWasThereAndNeverSendsIt() = runTest {
+        val stub = StubTransport { StubTransport.json(200, """{"token":"jwt-app","userId":"u-app","audienceId":"$AUDIENCE_ID","role":"member","endpoint":"https://api.audiencekit.test/graphql"}""") }
+        val (client, store) = makeClient(stub, token = "old-session")
+
+        client.signInWithAppToken("app-jwt", device)
+
+        // Not a connect: the old session's token doesn't ride along, so the API can't join the two accounts.
+        assertNull(stub.requests.single().header("Authorization"))
+        assertEquals("jwt-app", store.loadToken())
+    }
+
+    @Test
+    fun aRefusedAppTokenKeepsTheSessionThatWasThereAndIsNotRetried() = runTest {
+        val stub = StubTransport {
+            StubTransport.json(401, """{"error":"UNAUTHENTICATED","message":"That token has expired","reason":"expired"}""")
+        }
+        val (client, store) = makeClient(stub, token = "old-session")
+
+        assertFailsWith<AudienceKitException.SignInRejected> { client.signInWithAppToken("app-jwt", device) }
+        assertEquals("old-session", store.loadToken())
+        assertEquals(1, stub.requests.size)
+    }
+
+    @Test
+    fun anAppTokenRequestTheApiCantReadIsAFailedSignIn() = runTest {
+        val stub = StubTransport { StubTransport.json(400, """{"error":"INVALID","message":"subject_token is missing"}""") }
+        val (client, store) = makeClient(stub, token = null)
+
+        val error = assertFailsWith<AudienceKitException.SignInFailed> { client.signInWithAppToken("", device) }
+        assertEquals("subject_token is missing", error.faultMessage)
+        assertNull(store.loadToken())
+    }
+
+    @Test
+    fun anOutageDuringAnAppTokenSignInIsNotARefusal() = runTest {
+        val stub = StubTransport { StubTransport.json(503, "") }
+        val (client, store) = makeClient(stub, token = "old-session")
+
+        val error = assertFailsWith<AudienceKitException> { client.signInWithAppToken("app-jwt", device) }
+        assertFalse(error is AudienceKitException.SignInRejected)
+        assertEquals("old-session", store.loadToken())
+    }
+
+    @Test
     fun sendsTheGoogleAccessTokenForOtherEmails() = runTest {
         val stub = StubTransport {
             StubTransport.json(200, """{"token":"jwt-google","userId":"u-google","audienceId":"$AUDIENCE_ID","role":"member","endpoint":"https://api.audiencekit.test/graphql"}""")

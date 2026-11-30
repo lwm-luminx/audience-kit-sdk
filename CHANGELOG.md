@@ -5,6 +5,13 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: Arbiter applets (0.119.0; audience_kit_api doc/ARBITER_APPLETS.md). An applet is one thing Arbiter does on a
+  worker Mac instead of the server (cut-outs, poster backgrounds, the sponsored content checker), and on the Mac it is
+  one `ArbiterApplet`: a `DecisionEngine` with an `AppletManifest` (its evaluation type, version, Settings name,
+  console worker, light or heavy, and its `AppletModelFile`s with their hashes and licenses) and its `readiness()`.
+  `AppletReport` is what the Mac tells the queue, and `CableWorkerQueue` is now an `AppletReporter`
+  (Mutation.reportArbiterApplets), which answers the applets the queue may send it work for. `graphql/staff_schema.graphql`
+  is the API's from its applets branch.
 - Swift and Kotlin: loyalty programs that keep the guest's card on their phone and tell the server nothing about them
   (0.118.0; the API's doc/LOYALTY.md, audience_kit_api's loyalty module). `loyaltyPrograms(venueID:)` reads the punch
   cards and discount cards a venue or its chain honors. `LoyaltyWallet` collects a stamp from the code staff show

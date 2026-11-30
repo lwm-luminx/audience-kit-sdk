@@ -375,6 +375,32 @@ public struct CableWorkerQueue: WorkerQueue {
     }
 }
 
+/// The Mac's applets, told to the queue (Mutation.reportArbiterApplets; api doc/ARBITER_APPLETS.md): which it has and
+/// which are ready, when it connects and every few minutes, so the queue sends only work a ready applet can do and
+/// runs the fallback at once for the rest.
+extension CableWorkerQueue: AppletReporter {
+    static let report = """
+        mutation ArbiterReportApplets($input: ArbiterAppletsReportInput!) { reportArbiterApplets(input: $input) { accepted } }
+        """
+
+    static func reportInput(_ applets: [AppletReport]) -> [String: GraphQLValue] {
+        let reports: [GraphQLValue] = applets.map {
+            .object(["key": .string($0.key), "version": .int($0.version), "ready": .bool($0.ready)])
+        }
+        return ["applets": .array(reports)]
+    }
+
+    public func report(_ applets: [AppletReport]) async throws -> [String] {
+        let data = try await connection.request(Self.report, variables: ["input": .object(Self.reportInput(applets))])
+        return Self.accepted(data)
+    }
+
+    static func accepted(_ data: JSONValue) -> [String] {
+        guard case .array(let keys)? = data["reportArbiterApplets"]?["accepted"] else { return [] }
+        return keys.compactMap(\.string)
+    }
+}
+
 // MARK: - The chat moderation feed
 
 /// The audience's chat moderation feed on this Mac's token (ArbiterModels' `ModerationFeed`, which Glam follows):

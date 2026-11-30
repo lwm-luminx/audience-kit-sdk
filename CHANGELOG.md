@@ -17,6 +17,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   `tvLook(response, displayId)` turns it into the cast receiver's `theme` and `chatSide`, to spread into `tvBoard`'s
   message. `graphql/staff*_schema.graphql` gain the theme fields (audience_kit_api #1179).
 - Swift: `VenueCastBoard.theme` and `chatSide` send the venue's screen theme to the cast receiver.
+- Swift: room drawings (audience_kit_api doc/ROOM_DRAWINGS.md), a free prize drawing for the people at a venue.
+  `RoomDrawing` (AudienceCore) with its countdown and entry labels; guests' `roomDrawing(venueID:)`,
+  `enterRoomDrawing(id:)` and `leaveRoomDrawing(id:)` on `AudienceSession`; staff's `currentRoomDrawing`,
+  `openRoomDrawing`, `drawRoomDrawing` and `closeRoomDrawing` on `VenueManagementClient`. `VenueGames.drawing` and
+  `Showing.drawing`: an open or drawn drawing takes over the games screen. `AK_UI_TEST_ACTIVITY=drawing` and
+  `drawing_winner` show a made-up one.
 - Swift: team trivia (0.121.0; audience_kit_api team mode). `TriviaRound` reads `teams`, `lockIns` (each team
   tonight, whether it locked in and, once revealed, whether it was right) and `myTeamAnswer`; `VenueShow` reads
   tonight's `teams`, `myTeam` and `standings` (`TriviaStandings`: rounds, and per team rank, previous rank, total and

@@ -64,6 +64,9 @@ public struct StaffKaraokeNight: Decodable, Sendable {
     public let sessionCode: String?
     public let ownSessionCode: String?
     public let joinUrl: String?
+    /// The join page as the venue's own screens link it, e.g. in their QR: with AudienceKit's KaraFun referral ID,
+    /// never at an adult venue (API Event.karaoke.scanUrl). Nil from a server without it.
+    public let scanUrl: String?
 }
 
 /// Shared by event and series editors. Venue control explicitly clears an old session override.

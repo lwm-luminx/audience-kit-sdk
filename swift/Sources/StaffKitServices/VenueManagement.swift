@@ -324,7 +324,8 @@ public struct VenueEvent: Decodable, Sendable, Identifiable {
     public var karaokeSignUp: String? {
         guard let karaoke, karaoke.providerName?.lowercased().contains("karafun") == true else { return nil }
         if let join = karaoke.joinUrl?.trimmingCharacters(in: .whitespaces), !join.isEmpty {
-            let shown = join.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
+            let bare = join.split(separator: "?", maxSplits: 1).first.map(String.init) ?? join
+            let shown = bare.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
             return "Sign up to sing at \(shown)"
         }
         if let code = karaoke.sessionCode?.trimmingCharacters(in: .whitespaces), !code.isEmpty {
@@ -341,6 +342,17 @@ public struct VenueEvent: Decodable, Sendable, Identifiable {
         default: "the hosts \(names.dropLast().joined(separator: ", ")) or \(names.last!)"
         }
         return "Speak to \(host) to sign up"
+    }
+    /// What a KaraFun night's QR on the venue's screens opens: its session's join page with our referral ID
+    /// (scanUrl), else the plain join page. Nil for any other event, or without a session to join.
+    public var karaokeScanURL: URL? {
+        guard let karaoke, karaoke.providerName?.lowercased().contains("karafun") == true else { return nil }
+        for link in [karaoke.scanUrl, karaoke.joinUrl] {
+            if let text = link?.trimmingCharacters(in: .whitespaces), text.hasPrefix("https://"), let url = URL(string: text) {
+                return url
+            }
+        }
+        return nil
     }
     /// Cents instead of the venue's usual cover: 0 for free, nil for the venue's.
     public var coverCents: Int? { cover?.cents }
@@ -412,7 +424,7 @@ extension VenueManagementClient {
 
     static let eventFields = """
         id name description startAt endAt isCanceled tags { id name color }
-        karaoke { providerName sessionCode ownSessionCode joinUrl } venue { name } tickets { url cover { cents minCents maxCents } } bannerUrl
+        karaoke { providerName sessionCode ownSessionCode joinUrl scanUrl } venue { name } tickets { url cover { cents minCents maxCents } } bannerUrl
         people { lineup { nodes { id name avatarUrl \(tipFields) } } hosts { nodes { id name avatarUrl \(tipFields) } } jockeys { nodes { id name avatarUrl \(tipFields) } } jockeyLabel } eventSeries { id name } seriesOverride isFeatured occurrenceOn ping { count }
         rsvp { counts { going interested } }
         """

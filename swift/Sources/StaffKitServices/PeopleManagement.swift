@@ -208,7 +208,7 @@ extension TalentManagementClient {
     }
     static let eventFields = """
         id name description startAt endAt isCanceled tags { id name color }
-        karaoke { providerName sessionCode ownSessionCode joinUrl } venue { name venue { id tickets { cover { timeZone } } } } tickets { url } bannerUrl
+        karaoke { providerName sessionCode ownSessionCode joinUrl scanUrl } venue { name venue { id tickets { cover { timeZone } } } } tickets { url } bannerUrl
         people { lineup { nodes { id name } } hosts { nodes { id name } } } eventSeries { id name } seriesOverride
         """
     static let seriesFields = """

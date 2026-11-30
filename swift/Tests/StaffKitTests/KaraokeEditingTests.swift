@@ -64,6 +64,17 @@ private func karaokeEvent(_ karaoke: String, hosts: [String] = []) throws -> Ven
     #expect(night.karaokeSignUp == "Sign up to sing at kfun.cc/123456")
 }
 
+@Test func aKaraFunNightsQRCarriesOurReferralButItsTextDoesNot() throws {
+    let night = try karaokeEvent(#"{"providerName":"KaraFun","sessionCode":"123456","joinUrl":"https://www.karafun.com/123456/","scanUrl":"https://www.karafun.com/123456/?aff=1518"}"#)
+    #expect(night.karaokeScanURL?.absoluteString == "https://www.karafun.com/123456/?aff=1518")
+    #expect(night.karaokeSignUp == "Sign up to sing at www.karafun.com/123456/")
+    // A server without scanUrl yet: the QR opens the plain join page.
+    let older = try karaokeEvent(#"{"providerName":"KaraFun","sessionCode":"123456","joinUrl":"https://www.karafun.com/123456/"}"#)
+    #expect(older.karaokeScanURL?.absoluteString == "https://www.karafun.com/123456/")
+    #expect(try karaokeEvent(#"{"providerName":"KaraFun","sessionCode":null,"joinUrl":null}"#).karaokeScanURL == nil)
+    #expect(try karaokeEvent(#"{"providerName":"Sing-along","sessionCode":null}"#).karaokeScanURL == nil)
+}
+
 @Test func aSingAlongNightHasNoSignUp() throws {
     #expect(try karaokeEvent(#"{"providerName":"Sing-along","sessionCode":null}"#).karaokeSignUp == nil)
 }

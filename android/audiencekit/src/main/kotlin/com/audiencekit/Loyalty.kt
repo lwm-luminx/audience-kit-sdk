@@ -16,10 +16,17 @@ import java.util.UUID
 // Loyalty programs (the API's doc/LOYALTY.md): a venue's or a chain's punch card or discount card. The guest's card
 // lives on their phone and nowhere else. On the `audiencekit` provider its stamps and rewards are blind-signed tokens
 // (BlindRSA): the server signs them without seeing them, so it can check a reward and can't say who earned it. The
-// other providers go through LoyaltyProvider (LoyaltyProviders.kt). The same as the Swift SDK's Loyalty.swift.
+// other providers go through LoyaltyProvider (LoyaltyProviders.kt). Discount cards on tokens, activity tokens and
+// digital tips are in LoyaltyCards.kt. The same as the Swift SDK's Loyalty.swift.
 
 /** What a loyalty program is. */
-public enum class LoyaltyKind { PUNCH_CARD, DISCOUNT_CARD }
+public enum class LoyaltyKind {
+    PUNCH_CARD,
+    DISCOUNT_CARD,
+
+    /** Digital tips: bought at the bar, given to a performer (LoyaltyCards.kt). */
+    TIPS,
+}
 
 /** Where the guest's side of a program lives. */
 public enum class LoyaltyProviderKind {
@@ -43,6 +50,24 @@ public enum class LoyaltyTokenKind {
 
     /** A regular's pass, shown to staff once. */
     REGULAR,
+
+    /** A discount card as of one period (LoyaltyCards.kt): traded for the next period's card and passes. */
+    CARD,
+
+    /** A discount card's pass, shown to staff for the discount once. */
+    SHOW,
+
+    /** One day of using the app: enough of them trade for a stamp. */
+    ACTIVITY,
+    TIP_100,
+    TIP_500,
+    TIP_2000,
+    ;
+
+    public companion object {
+        /** The kind of key that signs tips worth [cents]; null for an amount tips don't come in. */
+        public fun tip(cents: Int): LoyaltyTokenKind? = entries.firstOrNull { it.name == "TIP_$cents" }
+    }
 }
 
 /** What a phone sends to earn a visit. */
@@ -64,6 +89,8 @@ public data class LoyaltyKey(
     val publicKey: String,
     /** Whether it signs new tokens now; older keys only check tokens already held. */
     val issuing: Boolean,
+    /** For a tip key, what each of its tokens is worth, in cents. */
+    val cents: Int? = null,
 )
 
 /** A venue's or a chain's loyalty program. */
@@ -94,6 +121,12 @@ public data class LoyaltyProgram(
     val regularPerk: String? = null,
     /** What earns a visit. Null when the program doesn't count visits, or asks for something this SDK doesn't know. */
     val regularProof: LoyaltyVisitProof? = null,
+    /** A discount card on tokens: the single-use passes in each period's batch. */
+    val cardUses: Int? = null,
+    /** A discount card on tokens: how many weeks a batch is for. */
+    val cardWeeks: Int? = null,
+    /** Days of using the app that trade for one stamp; null when the program doesn't give stamps for that. */
+    val activityDays: Int? = null,
 ) {
     /** The key signing [kind] tokens now. */
     public fun issuingKey(kind: LoyaltyTokenKind): LoyaltyKey? = keys.firstOrNull { it.kind == kind && it.issuing }
@@ -185,6 +218,19 @@ public data class LoyaltyHoldings(
     /** A regular's passes not yet shown. */
     val passes: List<LoyaltyHeldToken> = emptyList(),
     val pendingRegular: LoyaltyPendingRegular? = null,
+    /** A discount card as of its period, and the passes not yet shown (LoyaltyCards.kt). */
+    val card: String? = null,
+    val shows: List<String> = emptyList(),
+    val pendingCard: LoyaltyPendingBatch? = null,
+    /** Days of using the app not yet traded for a stamp, and the last day (UTC, yyyy-MM-dd) one was asked for. */
+    val activity: List<String> = emptyList(),
+    val activityDay: String? = null,
+    val pendingActivity: LoyaltyPendingBatch? = null,
+    val pendingActivityStamp: LoyaltyPendingBatch? = null,
+    /** Tips bought and not yet given. */
+    val tips: List<String> = emptyList(),
+    val pendingTips: LoyaltyPendingBatch? = null,
+    val pendingGift: LoyaltyPendingGift? = null,
 )
 
 /**
@@ -238,20 +284,48 @@ public class LoyaltyException(public val problem: Problem) : Exception(problem.n
 
         /** Visits in fewer different weeks than a regular takes. */
         NOT_ENOUGH_VISITS,
+
+        /** No discount card to renew, or the one held is already good for this period. */
+        NO_CARD,
+
+        /** Not a code for tips, or one that doesn't say how many. */
+        NOT_A_TIP_CODE,
+
+        /** Fewer days in the app than a stamp takes. */
+        NOT_ENOUGH_DAYS,
     }
 }
 
-/** A stamp code staff show: `AKG1.<program ID>.<secret>`. */
-public class LoyaltyStampCode private constructor(public val programId: String, public val text: String) {
+/**
+ * A code that earns a stamp, a discount card or tips: one staff show, good once (`AKG1.<program ID>.<secret>`), or a
+ * claim code the venue printed, good as many times as it set (`AKC1.<program ID>.<secret>`). A code for tips ends
+ * with how many and of what: `.<count>x<cents>`.
+ */
+public class LoyaltyStampCode private constructor(
+    public val programId: String,
+    public val text: String,
+    /** Whether it is a printed claim code, not one staff just showed. */
+    public val isClaimCode: Boolean,
+    /** For a tips code, how many tips. */
+    public val tipCount: Int?,
+    /** For a tips code, what each is worth. */
+    public val tipCents: Int?,
+) {
     public companion object {
         public const val PREFIX: String = "AKG1."
+        public const val CLAIM_PREFIX: String = "AKC1."
 
         /** Reads what the scanner read; null when it isn't a stamp code. */
         public fun parse(text: String): LoyaltyStampCode? {
-            if (!text.startsWith(PREFIX)) return null
-            val parts = text.removePrefix(PREFIX).split(".", limit = 2)
-            if (parts.size != 2 || parts[1].isEmpty() || LoyaltyToken.uuidBytes(parts[0]) == null) return null
-            return LoyaltyStampCode(parts[0].lowercase(), text)
+            val prefix = listOf(PREFIX, CLAIM_PREFIX).firstOrNull { text.startsWith(it) } ?: return null
+            val parts = text.removePrefix(prefix).split(".", limit = 3)
+            if (parts.size < 2 || parts[1].isEmpty() || LoyaltyToken.uuidBytes(parts[0]) == null) return null
+            val amounts = parts.getOrNull(2)?.split("x")?.map { it.toIntOrNull() }.orEmpty()
+            val tips = amounts.size == 2
+            return LoyaltyStampCode(
+                parts[0].lowercase(), text, prefix == CLAIM_PREFIX,
+                if (tips) amounts[0] else null, if (tips) amounts[1] else null,
+            )
         }
     }
 }
@@ -272,10 +346,14 @@ public class LoyaltyTokenService(
     internal class SignedMany(val keyId: String, val blindSignatures: List<ByteArray>)
 
     @Serializable
-    private data class Answer(
+    internal data class Answer(
         val key_id: String? = null,
         val blind_signature: String? = null,
         val blind_signatures: List<String>? = null,
+        val card_key_id: String? = null,
+        val card_signature: String? = null,
+        val given: Int? = null,
+        val cents: Int? = null,
         val error: String? = null,
         val message: String? = null,
     )
@@ -301,6 +379,17 @@ public class LoyaltyTokenService(
     }
 
     internal suspend fun postForSignatures(path: String, body: Map<String, JsonElement>): SignedMany {
+        val answer = send(path, body)
+        val sent = answer.blind_signatures ?: listOfNotNull(answer.blind_signature)
+        val signatures = sent.mapNotNull(::decode)
+        if (answer.key_id == null || signatures.isEmpty() || signatures.size != sent.size) {
+            throw LoyaltyException(LoyaltyException.Problem.BAD_RESPONSE)
+        }
+        return SignedMany(answer.key_id.lowercase(), signatures)
+    }
+
+    /** One token call: the same bare request whatever it asks for, and the server's refusal as an exception. */
+    internal suspend fun send(path: String, body: Map<String, JsonElement>): Answer {
         val request = HttpRequest(
             "POST",
             baseUrl.trimEnd('/') + "/" + path,
@@ -325,12 +414,8 @@ public class LoyaltyTokenService(
         if (response.status == 422 && answer?.error != null) {
             throw LoyaltyRefusedException(answer.error, answer.message.orEmpty())
         }
-        val sent = answer?.blind_signatures ?: listOfNotNull(answer?.blind_signature)
-        val signatures = sent.mapNotNull(::decode)
-        if (response.status != 200 || answer?.key_id == null || signatures.isEmpty() || signatures.size != sent.size) {
-            throw LoyaltyException(LoyaltyException.Problem.BAD_RESPONSE)
-        }
-        return SignedMany(answer.key_id.lowercase(), signatures)
+        if (response.status != 200 || answer == null) throw LoyaltyException(LoyaltyException.Problem.BAD_RESPONSE)
+        return answer
     }
 
     internal companion object {
@@ -490,8 +575,11 @@ public class LoyaltyWallet(
 // Reading programs
 
 internal object LoyaltyQueries {
-    /** [regulars] adds the fields an API older than regulars by beacon doesn't have. */
-    fun venue(regulars: Boolean): String = """
+    /**
+     * [regulars] adds the fields an API older than regulars by beacon doesn't have, and [cards] the ones older than
+     * discount cards on tokens, activity tokens and tips.
+     */
+    fun venue(regulars: Boolean, cards: Boolean = false): String = """
         query VenueLoyalty(${'$'}id: ID!) {
           venues {
             venue(id: ${'$'}id) {
@@ -500,7 +588,8 @@ internal object LoyaltyQueries {
                 programs {
                   id name kind provider stampsRequired reward terms barcodeFormat vendor url
                   ${if (regulars) "regularWeeks regularPerk regularProof" else ""}
-                  keys { id kind publicKey issuing }
+                  ${if (cards) "cardUses cardWeeks activityDays" else ""}
+                  keys { id kind publicKey issuing ${if (cards) "cents" else ""} }
                   venues { id }
                 }
               }
@@ -525,7 +614,13 @@ internal data class VenueLoyaltyResponse(val venues: Venues? = null) {
     data class Ref(val id: String)
 
     @Serializable
-    data class Key(val id: String, val kind: String, val publicKey: String, val issuing: Boolean = false)
+    data class Key(
+        val id: String,
+        val kind: String,
+        val publicKey: String,
+        val issuing: Boolean = false,
+        val cents: Int? = null,
+    )
 
     @Serializable
     data class Program(
@@ -544,6 +639,9 @@ internal data class VenueLoyaltyResponse(val venues: Venues? = null) {
         val regularWeeks: Int? = null,
         val regularPerk: String? = null,
         val regularProof: String? = null,
+        val cardUses: Int? = null,
+        val cardWeeks: Int? = null,
+        val activityDays: Int? = null,
     ) {
         fun program(): LoyaltyProgram = LoyaltyProgram(
             id, name,
@@ -551,11 +649,15 @@ internal data class VenueLoyaltyResponse(val venues: Venues? = null) {
             LoyaltyProviderKind.entries.firstOrNull { it.name == provider },
             stampsRequired, reward, terms, barcodeFormat, vendor, url,
             keys.map { key ->
-                LoyaltyKey(key.id, LoyaltyTokenKind.entries.firstOrNull { it.name == key.kind }, key.publicKey, key.issuing)
+                LoyaltyKey(
+                    key.id, LoyaltyTokenKind.entries.firstOrNull { it.name == key.kind }, key.publicKey, key.issuing,
+                    key.cents,
+                )
             },
             venues.map { it.id },
             regularWeeks, regularPerk,
             LoyaltyVisitProof.entries.firstOrNull { it.name == regularProof },
+            cardUses, cardWeeks, activityDays,
         )
     }
 }
@@ -566,10 +668,10 @@ internal data class VenueLoyaltyResponse(val venues: Venues? = null) {
  */
 public suspend fun AudienceKitClient.loyaltyPrograms(venueId: String): List<LoyaltyProgram> {
     // Newest first: an API from before regulars doesn't know those fields, and one without loyalty knows none.
-    for (regulars in listOf(true, false)) {
+    for ((regulars, cards) in listOf(true to true, true to false, false to false)) {
         try {
             return graphQL(
-                LoyaltyQueries.venue(regulars), VenueLoyaltyResponse.serializer(), graphQLVariables("id" to venueId),
+                LoyaltyQueries.venue(regulars, cards), VenueLoyaltyResponse.serializer(), graphQLVariables("id" to venueId),
                 "VenueLoyalty",
             ).venues?.venue?.loyalty?.programs.orEmpty().map { it.program() }
         } catch (error: AudienceKitException.GraphQL) {

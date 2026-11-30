@@ -1781,6 +1781,13 @@ type Article implements HasCredits & HasTimestamps {
   locales: [Locale!]!
 
   """
+  When it was taken down as off the audience's article focus
+  (soapbox.articleFocus), checked automatically; null otherwise. removeArticle
+  with removed false puts it back. Admins only.
+  """
+  offTopicAt: ISO8601DateTime @requires(permissions: ["soapbox:read:*"])
+
+  """
   People it's about.
   """
   people: [Person!]!
@@ -1934,6 +1941,18 @@ type ArticleEdge {
   The item at the end of the edge.
   """
   node: Article
+}
+
+"""
+What an audience's Soapbox news is about (Audience.article_focus): feed items
+from its LGBTQ+ publications that are off it are kept out of its apps
+(ArticleRelevance). No focus: nothing is filtered.
+"""
+enum ArticleFocus {
+  """
+  LGBTQ+ people, culture, rights, nightlife and health (Hot Mess).
+  """
+  LGBTQ
 }
 
 """
@@ -4099,6 +4118,11 @@ type AudienceSoapboxView implements IAudienceSoapbox {
     """
     id: ID!
   ): Article
+
+  """
+  What its news is about: feed items off it are kept out (setSoapboxArticleFocus). Null: no filter.
+  """
+  articleFocus: ArticleFocus
 
   """
   Reads an article's page from any news site, as featureArticleLink would,
@@ -8921,6 +8945,13 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   rsvp: IEventRSVP!
 
   """
+  The stages and areas of its venue and the venues of the events under it, for a
+  guest to say where they are and safety crew where they are posted. Empty
+  unless it has a large-event pass.
+  """
+  safetyZones: [StageZone!]!
+
+  """
   An occurrence edited on its own: changes to its series leave it alone.
   """
   seriesOverride: Boolean!
@@ -13014,6 +13045,11 @@ interface IAudienceSoapbox @mixin(extensionKey: "soapbox", field: "soapbox", nul
   ): Article
 
   """
+  What its news is about: feed items off it are kept out (setSoapboxArticleFocus). Null: no filter.
+  """
+  articleFocus: ArticleFocus
+
+  """
   Reads an article's page from any news site, as featureArticleLink would,
   before featuring it: what it says, the venues it names, and the article if it
   was featured here before. Nothing is saved. Admins only.
@@ -14046,6 +14082,20 @@ interface IKaraokeNight @facet(tag: "karaoke") @mixin(extensionKey: "karaoke", f
   server read one (AudienceKit: the night's karaoke signups from the chat). Null otherwise.
   """
   queue: [KaraokeQueueEntry!]
+
+  """
+  The partner's join page with AudienceKit's referral ID where it has an
+  affiliate program (KaraFun), untagged at an adult venue, for the event's
+  karaoke page to link beside its referral disclosure. Null without a session.
+  """
+  referralJoinUrl: String
+
+  """
+  Where the venue's screens (its one QR) and the staff apps send singers: the
+  event's own link with a karaoke subpath, <audience site>/events/<id>/karaoke,
+  which says how to sign up that night. Null when the event has no audience site.
+  """
+  scanUrl: String
 
   """
   The partner's session singers join that night, e.g. a KaraFun remote code: the night's own, else its venue's standing one.
@@ -15392,6 +15442,23 @@ interface IVenueCover @mixin(extensionKey: "cover", field: "cover", null: false,
 }
 
 """
+A free prize drawing for the people at a venue tonight (doc/ROOM_DRAWINGS.md):
+staff open and draw it from Velvet, guests enter from Hot Mess, and the venue's
+screens show it.
+"""
+interface IVenueDrawing @mixin(extensionKey: "trivia", field: "drawing", null: false, on: ["Venue"]) {
+  """
+  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
+  """
+  current: RoomDrawing
+
+  """
+  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
+  """
+  showing: RoomDrawing
+}
+
+"""
 A venue's events.
 """
 interface IVenueEvents @mixin(extensionKey: "events", field: "events", null: false, on: ["Venue"]) {
@@ -15515,9 +15582,19 @@ interface IVenueLoyalty @facet(tag: "loyalty") @mixin(extensionKey: "loyalty", f
   canGiveStamps: Boolean!
 
   """
+  Whether it has a presence beacon on record, so a beacon frame can earn a visit here.
+  """
+  hasBeacon: Boolean!
+
+  """
   The programs it honors now.
   """
   programs: [LoyaltyProgram!]!
+
+  """
+  The tap tags on its bar. Admins and its listing managers only.
+  """
+  tapTags: [LoyaltyTapTag!]! @requires(permissions: ["loyalty:write:mine"])
 }
 
 """
@@ -16066,6 +16143,20 @@ type KaraokeNightView implements IKaraokeNight {
   server read one (AudienceKit: the night's karaoke signups from the chat). Null otherwise.
   """
   queue: [KaraokeQueueEntry!]
+
+  """
+  The partner's join page with AudienceKit's referral ID where it has an
+  affiliate program (KaraFun), untagged at an adult venue, for the event's
+  karaoke page to link beside its referral disclosure. Null without a session.
+  """
+  referralJoinUrl: String
+
+  """
+  Where the venue's screens (its one QR) and the staff apps send singers: the
+  event's own link with a karaoke subpath, <audience site>/events/<id>/karaoke,
+  which says how to sign up that night. Null when the event has no audience site.
+  """
+  scanUrl: String
 
   """
   The partner's session singers join that night, e.g. a KaraFun remote code: the night's own, else its venue's standing one.
@@ -18222,10 +18313,92 @@ type LocationReportPayload {
 }
 
 """
+Autogenerated input type of LoyaltyActivitySign
+"""
+input LoyaltyActivitySignInput {
+  """
+  Base64 of the blinded token.
+  """
+  blinded: String!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The program.
+  """
+  programId: ID!
+}
+
+"""
+Autogenerated return type of LoyaltyActivitySign.
+"""
+type LoyaltyActivitySignPayload {
+  """
+  Base64 of the blind signature.
+  """
+  blindSignature: String!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The key that signed it.
+  """
+  keyId: ID!
+}
+
+"""
+A code a venue prints or posts that gives a stamp or a discount card
+(doc/LOYALTY.md, "Claim codes"). The code itself is shown once, when it is made.
+Nothing says who used it.
+"""
+type LoyaltyClaimCode {
+  """
+  How many times it has been used.
+  """
+  claims: Int!
+
+  """
+  When it was made.
+  """
+  createdAt: ISO8601DateTime!
+
+  """
+  When it stops working, if ever.
+  """
+  expiresAt: ISO8601DateTime
+
+  """
+  The ID of the code.
+  """
+  id: ID!
+
+  """
+  What it is for, e.g. Pride flyer.
+  """
+  label: String
+
+  """
+  How many times it can be used in all.
+  """
+  maxClaims: Int!
+}
+
+"""
 A loyalty program's public key for one kind of token (RSA 2048, RFC 9474
 RSABSSA-SHA384-PSS-Deterministic). Apps blind against it and check what they get back.
 """
 type LoyaltyKey {
+  """
+  For a tip key, what each of its tokens is worth, in cents.
+  """
+  cents: Int
+
   """
   Its tokens are honored until then.
   """
@@ -18265,6 +18438,11 @@ enum LoyaltyKind {
   So many stamps earn a reward.
   """
   PUNCH_CARD
+
+  """
+  Digital tips: bought at the bar, given to a performer, settled by the venue.
+  """
+  TIPS
 }
 
 """
@@ -18278,9 +18456,29 @@ type LoyaltyProgram {
   active: Boolean!
 
   """
+  Days of using the app that trade for one stamp; null when it doesn't give stamps for that.
+  """
+  activityDays: Int
+
+  """
   For the CARD provider, how the apps draw the card's number: code128, code39, ean13, qr, pdf417 or text.
   """
   barcodeFormat: String
+
+  """
+  For a discount card on tokens, the single-use passes in each period's batch.
+  """
+  cardUses: Int
+
+  """
+  For a discount card on tokens, how many weeks a batch is for.
+  """
+  cardWeeks: Int
+
+  """
+  Its claim codes. Admins and its listing managers only.
+  """
+  claimCodes: [LoyaltyClaimCode!]! @requires(permissions: ["loyalty:write:mine"])
 
   """
   The ID of the program.
@@ -18293,7 +18491,7 @@ type LoyaltyProgram {
   keys: [LoyaltyKey!]!
 
   """
-  A punch card or a discount card.
+  A punch card, a discount card or digital tips.
   """
   kind: LoyaltyKind!
 
@@ -18328,7 +18526,7 @@ type LoyaltyProgram {
   regularWindowWeeks: Int
 
   """
-  What a full card earns, e.g. A free well drink.
+  What a full card earns, e.g. A free well drink; for a discount card, the discount.
   """
   reward: String
 
@@ -18341,6 +18539,36 @@ type LoyaltyProgram {
   The venue's small print.
   """
   terms: String
+
+  """
+  For TIPS, what one venue owes its performers and what its staff sold. Admins and its listing managers only.
+  """
+  tipStatement(
+    """
+    The first day. Defaults to today.
+    """
+    from: ISO8601Date
+
+    """
+    The last day, at most 31 days. Defaults to from.
+    """
+    to: ISO8601Date
+
+    """
+    The venue.
+    """
+    venueId: ID!
+  ): LoyaltyTipStatement @requires(permissions: ["loyalty:write:mine"])
+
+  """
+  How much it was used lately: counts only. Admins and its listing managers only.
+  """
+  totals(
+    """
+    Days to count, ending today (1 to 366).
+    """
+    days: Int = 30
+  ): LoyaltyTotals @requires(permissions: ["loyalty:write:mine"])
 
   """
   For the EXTERNAL provider, the vendor's page for this program.
@@ -18379,9 +18607,106 @@ enum LoyaltyProvider {
 }
 
 """
+A tap tag on a venue's bar (doc/LOYALTY.md, "Countersigns"): one touch earns one visit. Its keys are never read back.
+"""
+type LoyaltyTapTag {
+  """
+  The ID of the tag.
+  """
+  id: ID!
+
+  """
+  Where it is, e.g. Front bar.
+  """
+  label: String
+
+  """
+  The tag's own tap counter at the last tap taken.
+  """
+  taps: Int!
+
+  """
+  The tag's 7-byte UID, hex.
+  """
+  uid: String!
+}
+
+"""
+One line of a tip statement: a performer's tips, or one staff member's sales.
+"""
+type LoyaltyTipLine {
+  """
+  What they came to, in cents.
+  """
+  cents: Int!
+
+  """
+  How many tips.
+  """
+  count: Int!
+
+  """
+  The performer the tips were given to.
+  """
+  person: Person
+
+  """
+  The staff member who sold them.
+  """
+  staff: User
+}
+
+"""
+Digital tips at one venue over some days (doc/LOYALTY.md, "Digital tips"): what
+the venue owes each performer, and what each staff member sold, to check against
+the till. Nothing in it says who tipped.
+"""
+type LoyaltyTipStatement {
+  """
+  The first day counted.
+  """
+  from: ISO8601Date!
+
+  """
+  Tips given, by performer.
+  """
+  given: [LoyaltyTipLine!]!
+
+  """
+  All tips given, in cents: what the venue owes.
+  """
+  givenCents: Int!
+
+  """
+  Tips sold and collected, by staff member.
+  """
+  sold: [LoyaltyTipLine!]!
+
+  """
+  All tips sold, in cents: what the till should hold.
+  """
+  soldCents: Int!
+
+  """
+  The last day counted.
+  """
+  to: ISO8601Date!
+}
+
+"""
 What a loyalty key signs.
 """
 enum LoyaltyTokenKind {
+  """
+  One day of using the app. Enough of them trade for a stamp.
+  """
+  ACTIVITY
+
+  """
+  A discount card, as of one period. Traded for the next period's card and passes.
+  """
+  CARD
+
   """
   A regular's pass, shown to staff. Works once.
   """
@@ -18393,15 +18718,83 @@ enum LoyaltyTokenKind {
   REWARD
 
   """
+  A discount card's pass, shown to staff for the discount. Works once.
+  """
+  SHOW
+
+  """
   One stamp on a punch card.
   """
   STAMP
+
+  """
+  A $1 tip, to give to a performer.
+  """
+  TIP_100
+
+  """
+  A $20 tip.
+  """
+  TIP_2000
+
+  """
+  A $5 tip.
+  """
+  TIP_500
 
   """
   One visit, earned by hearing the venue's presence beacon. The key changes
   every week, and visits in enough different weeks make a regular.
   """
   VISIT
+}
+
+"""
+How much a loyalty program was used over some days: counts only, from the staff
+grants and the spent-token digests the server already keeps (doc/LOYALTY.md).
+There is no guest in any of them, so nothing here can say who, or how many
+different people.
+"""
+type LoyaltyTotals {
+  """
+  Discount cards traded for a new period.
+  """
+  cardsRenewed: Int!
+
+  """
+  The days counted, ending today.
+  """
+  days: Int!
+
+  """
+  Discount cards' passes staff scanned.
+  """
+  discountsGiven: Int!
+
+  """
+  Regulars' passes staff scanned.
+  """
+  passesScanned: Int!
+
+  """
+  Times visits were traded for passes.
+  """
+  regularTrades: Int!
+
+  """
+  Full cards traded for a reward.
+  """
+  rewardsClaimed: Int!
+
+  """
+  Rewards staff scanned.
+  """
+  rewardsRedeemed: Int!
+
+  """
+  Codes staff showed that a guest collected: stamps, or cards on a discount card program.
+  """
+  stampsGiven: Int!
 }
 
 """
@@ -19987,6 +20380,36 @@ type MusicServiceAccount {
 }
 
 """
+A track at the venue's licensed music service (Soundtrack) that its staff can queue (queueVenueMusicServiceTrack).
+"""
+type MusicServiceTrack {
+  """
+  Its album, when the service says.
+  """
+  album: String
+
+  """
+  Its artists.
+  """
+  artists: [String!]!
+
+  """
+  Its cover art.
+  """
+  artworkUrl: String
+
+  """
+  The track's ID at the service.
+  """
+  id: ID!
+
+  """
+  Its title.
+  """
+  title: String!
+}
+
+"""
 A song a venue's licensed music service is playing or has queued, as the service names it.
 """
 type MusicSong {
@@ -20072,16 +20495,6 @@ type MusixmatchKey {
 Changes supported by the audience API.
 """
 type Mutation {
-  """
-  Enters the room drawing at the venue you are at: free, no purchase needed, one entry each. Set leave to take your entry back while it is open.
-  """
-  enterRoomDrawing(
-    """
-    Parameters for RoomDrawingEnter
-    """
-    input: RoomDrawingEnterInput!
-  ): RoomDrawingEnterPayload @requires(permissions: ["trivia:write:self"])
-
   """
   Accepts your pairing's topic. Once both of you accept, each sees who to look for.
   """
@@ -20364,6 +20777,29 @@ type Mutation {
     """
     input: PingEndInput!
   ): PingEndPayload @requires(permissions: ["ping:write:self"])
+
+  """
+  Enters the room drawing at the venue you are at: free, no purchase needed, one
+  entry each. Set leave to take your entry back while it is open.
+  """
+  enterRoomDrawing(
+    """
+    Parameters for RoomDrawingEnter
+    """
+    input: RoomDrawingEnterInput!
+  ): RoomDrawingEnterPayload @requires(permissions: ["trivia:write:self"])
+
+  """
+  Follows tonight's open order with this number at a venue: you get a
+  notification when it's ready, and the screens name it for you by first name
+  and initial unless staff named it already.
+  """
+  followPickupOrder(
+    """
+    Parameters for PickupOrderFollow
+    """
+    input: PickupOrderFollowInput!
+  ): PickupOrderFollowPayload @requires(permissions: ["users:write:self"])
 
   """
   Identifies the signed-in user with one of the audience's tribes, or changes
@@ -20970,6 +21406,18 @@ type Mutation {
   ): PairUpSharePayload @requires(permissions: ["pair_up:write:self"])
 
   """
+  Shares where you are with the staff and safety crew on site, for your open
+  safety alert. Send it again as you move. It stops, and is deleted, when the
+  alert is closed or cancelled.
+  """
+  shareSafetyAlertLocation(
+    """
+    Parameters for SafetyAlertLocationShare
+    """
+    input: SafetyAlertLocationShareInput!
+  ): SafetyAlertLocationSharePayload @requires(permissions: ["users:write:self"])
+
+  """
   Shows you in the credits of what your accepted suggestion added or changed, or stops showing you.
   """
   showMeInCredits(
@@ -20989,6 +21437,19 @@ type Mutation {
     """
     input: PairUpCodeShowInput!
   ): PairUpCodeShowPayload @requires(permissions: ["pair_up:write:self"])
+
+  """
+  Signs one activity token for today, for a program that gives stamps for using
+  the app (doc/LOYALTY.md, "Activity tokens"). The app blinds the token, so the
+  server can't match it to the stamp it is later traded for. One a day: all that
+  is kept is that today was counted, until the day is over.
+  """
+  signLoyaltyActivity(
+    """
+    Parameters for LoyaltyActivitySign
+    """
+    input: LoyaltyActivitySignInput!
+  ): LoyaltyActivitySignPayload @requires(permissions: ["loyalty:write:self"])
 
   """
   Skips the topic for a new one (both accept again), or the partner: both look
@@ -21057,6 +21518,16 @@ type Mutation {
     """
     input: TipStartInput!
   ): TipStartPayload @requires(permissions: ["tipping:write:self"]) @appClip(clips: ["HOT_MESS"])
+
+  """
+  Stops sharing where you are for your safety alert, and deletes what you shared.
+  """
+  stopSharingSafetyAlertLocation(
+    """
+    Parameters for SafetyAlertLocationStop
+    """
+    input: SafetyAlertLocationStopInput!
+  ): SafetyAlertLocationStopPayload @requires(permissions: ["users:write:self"])
 
   """
   Suggests a missing venue or event, a correction, a closure, a tag or a
@@ -23389,6 +23860,98 @@ type PhotographyView implements IPhotography {
     """
     last: Int
   ): IPhotographerConnection!
+}
+
+"""
+A food or drink order a venue calls out on its screens when it is ready
+(doc/PICKUP_ORDERS.md). It names who it is for by first name and initial, or a
+table, never a full name.
+"""
+type PickupOrder {
+  """
+  When it was started.
+  """
+  createdAt: ISO8601DateTime!
+
+  """
+  Whether a guest follows it in the app (pinged when ready).
+  """
+  followed: Boolean!
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  A few words on what it is, e.g. 2 drinks.
+  """
+  items: String
+
+  """
+  Who or where: first name and initial (Jamie R.) or a table.
+  """
+  label: String
+
+  """
+  The order number the guest holds, e.g. 42.
+  """
+  number: String!
+
+  """
+  Where to collect it, e.g. the main bar; null: the bar.
+  """
+  pickupPoint: String
+
+  """
+  When it was marked ready.
+  """
+  readyAt: ISO8601DateTime
+
+  """
+  Who reports it: staff (Velvet) or a POS, e.g. toast.
+  """
+  source: String!
+
+  """
+  making, ready, collected or canceled.
+  """
+  status: String!
+}
+
+"""
+Autogenerated input type of PickupOrderFollow
+"""
+input PickupOrderFollowInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The order number on your receipt, e.g. 42.
+  """
+  number: String!
+
+  """
+  The venue.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of PickupOrderFollow.
+"""
+type PickupOrderFollowPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The order.
+  """
+  order: PickupOrder!
 }
 
 """
@@ -26352,6 +26915,134 @@ enum ReviewStatus {
 }
 
 """
+A free prize drawing for the people at a venue tonight: guests enter from Hot
+Mess while they are there (enterRoomDrawing), staff draw from Velvet
+(drawRoomDrawing), and the venue's screens show the count, the countdown and the
+winner by first name and last initial. No purchase is needed.
+"""
+type RoomDrawing {
+  """
+  How the winner claims it: Show this at the bar.
+  """
+  claimNote: String
+
+  """
+  When it closed; null until then.
+  """
+  closedAt: ISO8601DateTime
+
+  """
+  When the latest winner was drawn; null before.
+  """
+  drawnAt: ISO8601DateTime
+
+  """
+  When staff said they would draw, for the countdown; null for no set time.
+  """
+  drawsAt: ISO8601DateTime
+
+  """
+  The screens' code: the venue's drawing in Hot Mess.
+  """
+  enterUrl: String!
+
+  """
+  Whether the viewer has entered.
+  """
+  entered: Boolean!
+
+  """
+  How many have entered. Nobody is named.
+  """
+  entryCount: Int!
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  When it opened.
+  """
+  openedAt: ISO8601DateTime!
+
+  """
+  What the winner gets: A bottle of bubbly.
+  """
+  prize: String!
+
+  """
+  Open, drawn or closed.
+  """
+  state: RoomDrawingState!
+
+  """
+  The winner as the screens show them, first name and last initial (Jamie R.); null before the draw.
+  """
+  winnerName: String
+
+  """
+  Whether the viewer is the winner, so their app can show it.
+  """
+  won: Boolean!
+}
+
+"""
+Autogenerated input type of RoomDrawingEnter
+"""
+input RoomDrawingEnterInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing.
+  """
+  id: ID!
+
+  """
+  Takes your entry back instead.
+  """
+  leave: Boolean
+}
+
+"""
+Autogenerated return type of RoomDrawingEnter.
+"""
+type RoomDrawingEnterPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing, with its count.
+  """
+  drawing: RoomDrawing!
+}
+
+"""
+Where a room drawing is.
+"""
+enum RoomDrawingState {
+  """
+  Over: the screens moved on and the entries are deleted.
+  """
+  CLOSED
+
+  """
+  A winner is up on the screens; staff may draw again.
+  """
+  DRAWN
+
+  """
+  Taking entries; the screens show the prize, the count and the countdown.
+  """
+  OPEN
+}
+
+"""
 A file shared in a room. Only its members can download it, through a link that works for an hour.
 """
 type RoomFile {
@@ -26672,6 +27363,12 @@ type SafetyAlert {
   id: ID!
 
   """
+  Whether the guest is sharing where they are (shareSafetyAlertLocation) with
+  the staff and safety crew on site; it stops when the alert ends.
+  """
+  locationShared: Boolean!
+
+  """
   Its private thread, oldest first.
   """
   messages: [SafetyAlertMessage!]!
@@ -26701,6 +27398,11 @@ type SafetyAlert {
   Whether anyone on shift has opened it.
   """
   seen: Boolean!
+
+  """
+  At a festival: which of the venue's stages or areas they're at.
+  """
+  stageZone: StageZone
 
   """
   Where it stands.
@@ -26827,6 +27529,91 @@ enum SafetyAlertConcern {
   They don't feel well.
   """
   UNWELL
+}
+
+"""
+Where the guest is, shared with the staff and safety crew on site until the alert ends.
+"""
+input SafetyAlertLocationInput {
+  """
+  Within this many meters.
+  """
+  accuracy: Float
+
+  """
+  Latitude.
+  """
+  latitude: Float!
+
+  """
+  Longitude.
+  """
+  longitude: Float!
+}
+
+"""
+Autogenerated input type of SafetyAlertLocationShare
+"""
+input SafetyAlertLocationShareInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert.
+  """
+  id: ID!
+
+  """
+  Where you are.
+  """
+  location: SafetyAlertLocationInput!
+}
+
+"""
+Autogenerated return type of SafetyAlertLocationShare.
+"""
+type SafetyAlertLocationSharePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert as it now stands.
+  """
+  safetyAlert: SafetyAlert
+}
+
+"""
+Autogenerated input type of SafetyAlertLocationStop
+"""
+input SafetyAlertLocationStopInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of SafetyAlertLocationStop.
+"""
+type SafetyAlertLocationStopPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert as it now stands.
+  """
+  safetyAlert: SafetyAlert
 }
 
 """
@@ -26999,6 +27786,12 @@ input SafetyAlertSendInput {
   description: String
 
   """
+  Where you are, when you choose to share it with the staff and safety crew on
+  site until it ends (shareSafetyAlertLocation).
+  """
+  location: SafetyAlertLocationInput
+
+  """
   Where in the venue you are.
   """
   place: SafetyAlertPlace
@@ -27008,6 +27801,11 @@ input SafetyAlertSendInput {
   app>/help/<code>): it lets you send one even before the app places you at the venue.
   """
   posterCode: String
+
+  """
+  At a festival: which of the venue's stages or areas you're at (Event.safetyZones).
+  """
+  stageZoneId: ID
 
   """
   The venue you're at.
@@ -27083,6 +27881,11 @@ input SafetyAlertUpdateInput {
   Where in the venue you are.
   """
   place: SafetyAlertPlace
+
+  """
+  At a festival: which of the venue's stages or areas you're at.
+  """
+  stageZoneId: ID
 }
 
 """
@@ -28067,6 +28870,16 @@ type SongRequest implements Node {
   requesterName: String
 
   """
+  Whether staff queued it on the venue's Soundtrack: it plays when the zone gets to it.
+  """
+  serviceQueued: Boolean!
+
+  """
+  The Soundtrack track it was picked as (MusicServiceTrack.id); null when typed or shared from Spotify.
+  """
+  serviceTrackId: ID
+
+  """
   Who is singing, for a karaoke signup: the name(s) typed, else the requester. Null for a song request.
   """
   singer: String
@@ -28145,6 +28958,13 @@ input SongRequestCreateInput {
   A dedication or a word for the host (up to 280 characters).
   """
   note: String
+
+  """
+  A song picked from the venue's Soundtrack catalogue
+  (Venue.requests.song.tracks): its MusicServiceTrack.id, with its title and
+  artist. Staff still decide whether to queue it.
+  """
+  serviceTrackId: ID
 
   """
   Who is singing, for a karaoke signup ("Ada & Bo"); the requester when left out.
@@ -28255,6 +29075,13 @@ queue of them. Open only while the venue permits the kind and someone who takes
 it is on the lineup (a host or DJ for song requests, a host for karaoke signups).
 """
 type SongRequestWindow {
+  """
+  Whether a song request is picked from the venue's Soundtrack catalogue
+  (tracks, then songRequestCreate serviceTrackId) instead of typed. Song
+  requests only; staff still decide what plays.
+  """
+  catalog: Boolean!
+
   """
   Whether they are closed for the night: closed early (paused) or past the
   cutoff (cutOff). The apps show "Signups closed" in place of the "+".
@@ -28383,6 +29210,17 @@ type SongRequestWindow {
   Whether the venue reopened them for tonight past the cutoff (updateVenue karaokeReopened or songRequestsReopened).
   """
   reopened: Boolean!
+
+  """
+  Songs in the venue's Soundtrack catalogue matching query, to request one.
+  Empty while requests are closed or the venue has no catalogue.
+  """
+  tracks(
+    """
+    A title, an artist, or both.
+    """
+    query: String!
+  ): [MusicServiceTrack!]!
 }
 
 """
@@ -31347,11 +32185,6 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   bingo: IVenueBingo!
 
   """
-  The instance's IVenueDrawing mixin. Left out of the schema where its module isn't installed.
-  """
-  drawing: IVenueDrawing!
-
-  """
   Whether the viewer can send a safety alert here now (sendSafetyAlert): the app
   places them at the venue. The apps show "Get help" only then.
   """
@@ -31396,6 +32229,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   Distance in metres counted as being at the venue.
   """
   distanceTolerance: Int!
+
+  """
+  The instance's IVenueDrawing mixin. Left out of the schema where its module isn't installed.
+  """
+  drawing: IVenueDrawing!
 
   """
   The instance's IVenueEvents mixin. Left out of the schema where its module isn't installed.
@@ -31502,6 +32340,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   lineup: on unless the venue turns them off.
   """
   marqueeSlogans: Boolean!
+
+  """
+  Its order screen's menu, in order. Hidden lines only for its managers and devices.
+  """
+  menuItems: [VenueMenuItem!]!
 
   """
   The instance's IVenueMusic mixin. Left out of the schema where its module isn't installed.
@@ -32001,6 +32844,21 @@ type VenueDeviceGrant implements Node {
 }
 
 """
+The local RoomDrawings implementation of a venue's drawing.
+"""
+type VenueDrawingView implements IVenueDrawing {
+  """
+  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
+  """
+  current: RoomDrawing
+
+  """
+  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
+  """
+  showing: RoomDrawing
+}
+
+"""
 An edge in a connection.
 """
 type VenueEdge {
@@ -32145,9 +33003,54 @@ type VenueLoyaltyView implements IVenueLoyalty {
   canGiveStamps: Boolean!
 
   """
+  Whether it has a presence beacon on record, so a beacon frame can earn a visit here.
+  """
+  hasBeacon: Boolean!
+
+  """
   The programs it honors now.
   """
   programs: [LoyaltyProgram!]!
+
+  """
+  The tap tags on its bar. Admins and its listing managers only.
+  """
+  tapTags: [LoyaltyTapTag!]! @requires(permissions: ["loyalty:write:mine"])
+}
+
+"""
+One line of the short menu a venue's order screen shows (VenueMenuItem): the sign, not the POS.
+"""
+type VenueMenuItem {
+  """
+  A few words under the name.
+  """
+  description: String
+
+  """
+  Kept but left off the screen.
+  """
+  hidden: Boolean!
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  The dish or drink.
+  """
+  name: String!
+
+  """
+  Its place in the list, lowest first.
+  """
+  position: Int!
+
+  """
+  As the venue writes it, e.g. $9 or $6 till 11.
+  """
+  price: String
 }
 
 """
@@ -33290,159 +34193,4 @@ type WebCard implements ICard & IPromoContent {
   A heading the app may use; null to use its own.
   """
   title: String
-}
-
-"""
-A free prize drawing for the people at a venue tonight (doc/ROOM_DRAWINGS.md): staff open and draw it from Velvet, guests enter from Hot Mess, and the venue's screens show it.
-"""
-interface IVenueDrawing @mixin(extensionKey: "trivia", field: "drawing", null: false, on: ["Venue"]) {
-  """
-  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
-  """
-  current: RoomDrawing
-
-  """
-  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
-  """
-  showing: RoomDrawing
-}
-
-"""
-A free prize drawing for the people at a venue tonight: guests enter from Hot Mess while they are there (enterRoomDrawing), staff draw from Velvet (drawRoomDrawing), and the venue's screens show the count, the countdown and the winner by first name and last initial. No purchase is needed.
-"""
-type RoomDrawing {
-  """
-  How the winner claims it: Show this at the bar.
-  """
-  claimNote: String
-
-  """
-  When it closed; null until then.
-  """
-  closedAt: ISO8601DateTime
-
-  """
-  When staff said they would draw, for the countdown; null for no set time.
-  """
-  drawsAt: ISO8601DateTime
-
-  """
-  When the latest winner was drawn; null before.
-  """
-  drawnAt: ISO8601DateTime
-
-  """
-  The screens' code: the venue's drawing in Hot Mess.
-  """
-  enterUrl: String!
-
-  """
-  Whether the viewer has entered.
-  """
-  entered: Boolean!
-
-  """
-  How many have entered. Nobody is named.
-  """
-  entryCount: Int!
-
-  """
-  Its UUID.
-  """
-  id: ID!
-
-  """
-  When it opened.
-  """
-  openedAt: ISO8601DateTime!
-
-  """
-  What the winner gets: A bottle of bubbly.
-  """
-  prize: String!
-
-  """
-  Open, drawn or closed.
-  """
-  state: RoomDrawingState!
-
-  """
-  The winner as the screens show them, first name and last initial (Jamie R.); null before the draw.
-  """
-  winnerName: String
-
-  """
-  Whether the viewer is the winner, so their app can show it.
-  """
-  won: Boolean!
-}
-
-"""
-Where a room drawing is.
-"""
-enum RoomDrawingState {
-  """
-  Over: the screens moved on and the entries are deleted.
-  """
-  CLOSED
-
-  """
-  A winner is up on the screens; staff may draw again.
-  """
-  DRAWN
-
-  """
-  Taking entries; the screens show the prize, the count and the countdown.
-  """
-  OPEN
-}
-
-"""
-The local RoomDrawings implementation of a venue's drawing.
-"""
-type VenueDrawingView implements IVenueDrawing {
-  """
-  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
-  """
-  current: RoomDrawing
-
-  """
-  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
-  """
-  showing: RoomDrawing
-}
-
-"""
-Autogenerated input type of RoomDrawingEnter
-"""
-input RoomDrawingEnterInput {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing.
-  """
-  id: ID!
-
-  """
-  Takes your entry back instead.
-  """
-  leave: Boolean
-}
-
-"""
-Autogenerated return type of RoomDrawingEnter.
-"""
-type RoomDrawingEnterPayload {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing, with its count.
-  """
-  drawing: RoomDrawing!
 }

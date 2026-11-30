@@ -49,7 +49,7 @@ import Testing
 }
 
 @Test func themesReadColoursAndPickReadableText() throws {
-    let theme = try JSONDecoder().decode(StaffScreenTheme.self, from: Data(#"{"accentColor":"#ffb347","font":"NEW","logoCorner":"BOTTOM_LEFT","custom":true}"#.utf8))
+    let theme = try JSONDecoder().decode(StaffScreenTheme.self, from: Data(##"{"accentColor":"#ffb347","font":"NEW","logoCorner":"BOTTOM_LEFT","custom":true}"##.utf8))
     #expect(theme.font == .system)
     #expect(theme.logoCorner == .bottomLeft)
     #expect(StaffScreenTheme.rgb("#ff0000")?.red == 1)

@@ -5,6 +5,13 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: Backstage's poster studio. `SharePack` carries what it's of (`subjectType`, `subjectID`), every usable
+  headshot cut-out per performer (`Performer.cutouts`, their picture first; the API lists headshots only to whoever may
+  change them), the venue's own photos (`venuePhotos`: an event's venue's or a performer's home venue's
+  `screenBackdrops`, mostly-text ones left out, at most 12) and backgrounds still being made (`pending`).
+  `TalentManagementClient.generatePosterBackground(subjectType:id:orientation:hint:)`, `posterArt(subjectType:id:)` to
+  poll it, and `addPosterArtwork(subjectType:id:photo:artistName:width:height:)` for the performer's own poster. No API
+  change: the same fields and mutations as the console's poster tabs (audience_kit_api #1125).
 - Swift: the server's switch for which networks to offer linking for (`SocialAccountsClient.availability()`,
   `offeredProviders()`, `SocialLinkAvailability`): App Store installs get `socialLinkProviders`, TestFlight, App Review
   and Xcode installs `socialLinkSandboxProviders`. A server without the switch offers none. Needs audience_kit_api #1118.

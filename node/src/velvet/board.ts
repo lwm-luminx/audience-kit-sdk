@@ -252,3 +252,46 @@ export function tvBoard(venue: Json, night: Json | null, room: TVRoom | null, no
   }
   return board;
 }
+
+/** The part of the board message that draws the venue's screen theme: `theme` and `chatSide`, as the receiver reads them. */
+export interface TVLook {
+  theme?: Json;
+  chatSide?: "LEFT" | "RIGHT";
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/**
+ * The receiver's `theme` and `chatSide` from a `screenLook` response for display `displayId`: colours as #rrggbb,
+ * pictures only over https, and chat on the side the screen's board entry picked. Empty when nothing is set, so the
+ * board draws as before.
+ */
+export function tvLook(response: Json | null, displayId: string | null): TVLook {
+  const venue = at(response, "venues", "venue") as Json | null;
+  if (!venue || typeof venue !== "object") return {};
+  const look: TVLook = {};
+  const theme = venue.screenTheme as Json | null;
+  if (theme && typeof theme === "object") {
+    const color = (value: unknown) => (typeof value === "string" && HEX.test(value) ? value.toLowerCase() : null);
+    const drawn: Json = {};
+    const accent = color(theme.accentColor);
+    const second = color(theme.secondColor);
+    const background = color(theme.backgroundColor);
+    const logo = safeWebUrl(theme.logoUrl);
+    const overlay = safeWebUrl(theme.overlayUrl);
+    if (accent) drawn.accent = accent;
+    if (second) drawn.second = second;
+    if (background) drawn.background = background;
+    if (typeof theme.font === "string" && theme.font !== "SYSTEM") drawn.font = theme.font;
+    if (logo) {
+      drawn.logo = logo;
+      drawn.logoCorner = typeof theme.logoCorner === "string" ? theme.logoCorner : "TOP_RIGHT";
+    }
+    if (overlay) drawn.overlay = overlay;
+    if (Object.keys(drawn).length) look.theme = drawn;
+  }
+  const display = rows(venue.displays).find((entry) => str(entry.id) === displayId);
+  const board = rows(display?.ranking).find((entry) => entry.type === "BOARD");
+  if (board?.chatSide === "LEFT") look.chatSide = "LEFT";
+  return look;
+}

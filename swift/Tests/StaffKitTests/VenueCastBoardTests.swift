@@ -58,6 +58,25 @@ private func texts(_ board: [String: Any]) -> [String] {
     #expect(message["join"] == nil)
 }
 
+@Test func theVenuesThemeAndChatSideGoToTheReceiver() {
+    var board = VenueCastBoard(chat: false)
+    #expect(board.message(venue: venue, events: [], at: now)["theme"] == nil)
+    #expect(board.message(venue: venue, events: [], at: now)["chatSide"] == nil)
+    board.theme = StaffScreenTheme(accentColor: "#FFB347", backgroundColor: "pink", font: .serif,
+                                   logoUrl: "https://img.example/logo.png", logoCorner: .bottomLeft,
+                                   overlayUrl: "javascript:alert(1)", custom: true)
+    board.chatSide = .left
+    let message = board.message(venue: venue, events: [], at: now)
+    let theme = message["theme"] as? [String: Any]
+    #expect(theme?["accent"] as? String == "#ffb347")
+    #expect(theme?["background"] == nil)
+    #expect(theme?["font"] as? String == "SERIF")
+    #expect(theme?["logo"] as? String == "https://img.example/logo.png")
+    #expect(theme?["logoCorner"] as? String == "BOTTOM_LEFT")
+    #expect(theme?["overlay"] == nil)
+    #expect(message["chatSide"] as? String == "LEFT")
+}
+
 @Test func sloganSlidesFollowTheVenuesTVSettings() {
     var board = VenueCastBoard(chat: false)
     board.slogans = VenueMarqueeSettings(marqueeSlogans: false, adultVenue: true)

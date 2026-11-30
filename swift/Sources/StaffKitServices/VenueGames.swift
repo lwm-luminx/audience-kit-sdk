@@ -238,19 +238,24 @@ public struct VenueGames: Sendable, Hashable {
     /// Tonight's team trivia standings; nil with no teams (or an API without team trivia).
     public let standings: MarqueeTriviaStandings?
 
+    /// The room drawing the screens show (Venue.drawing.showing): open or with a winner up; nil otherwise.
+    public let drawing: RoomDrawing?
+
     public init(bingo: StaffBingoGame? = nil, trivia: MarqueeTriviaRound? = nil, activity: VenueLiveActivity? = nil,
-                followsActivity: Bool = false, standings: MarqueeTriviaStandings? = nil) {
+                followsActivity: Bool = false, standings: MarqueeTriviaStandings? = nil, drawing: RoomDrawing? = nil) {
         self.bingo = bingo; self.trivia = trivia; self.activity = activity; self.followsActivity = followsActivity
-        self.standings = standings
+        self.standings = standings; self.drawing = drawing
     }
 
     public enum Showing: Hashable, Sendable {
-        case bingo(StaffBingoGame), trivia(MarqueeTriviaRound), singAlong(LiveSong), nothing
+        case bingo(StaffBingoGame), trivia(MarqueeTriviaRound), singAlong(LiveSong), drawing(RoomDrawing), nothing
     }
 
-    /// What goes up: whatever the lineup on now has set (its game, its round, its song), nothing when it sets none.
+    /// What goes up: a room drawing while one is open or has a winner up (staff opened it for the room, so it takes
+    /// over), else whatever the lineup on now has set (its game, its round, its song), nothing when it sets none.
     /// From an API that doesn't say, a running bingo game first, then tonight's trivia round, then the last board.
     public var showing: Showing {
+        if let drawing, !drawing.isClosed { return .drawing(drawing) }
         if followsActivity {
             switch activity?.kind {
             case VenueLiveActivity.bingo: return bingo.map(Showing.bingo) ?? .nothing
@@ -288,9 +293,76 @@ extension VenueManagementClient {
         async let live: VenueLiveActivity?? = {
             do { return .some(try await liveActivity(venueID: venueID)) } catch { return .none }
         }()
+        async let drawing = try? showingRoomDrawing(venueID: venueID)
         let activity = await live
         return VenueGames(bingo: await bingo ?? nil, trivia: await trivia ?? nil, activity: activity ?? nil,
-                          followsActivity: activity != nil, standings: await standings ?? nil)
+                          followsActivity: activity != nil, standings: await standings ?? nil,
+                          drawing: await drawing ?? nil)
+    }
+
+    // MARK: Room drawings (audience_kit_api doc/ROOM_DRAWINGS.md)
+
+    private struct DrawingPayload: Decodable, Sendable { let drawing: RoomDrawing }
+
+    /// The drawing the venue's screens show: open, or with a winner up; nil otherwise (or on an API without drawings).
+    public func showingRoomDrawing(venueID: String) async throws -> RoomDrawing? {
+        struct Drawing: Decodable, Sendable { let showing: RoomDrawing? }
+        struct Venue: Decodable, Sendable { let drawing: Drawing? }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try await session.graphQL("""
+            query StaffRoomDrawingShowing($id: ID!) { venues { venue(id: $id) { drawing { showing { \(RoomDrawing.roomDrawingFields) } } } } }
+            """, variables: ["id": .string(venueID)], as: Response.self)
+        return response.venues.venue?.drawing?.showing
+    }
+
+    /// Tonight's drawing at the venue for its staff: open, drawn, or the last closed; nil before the first.
+    public func currentRoomDrawing(venueID: String) async throws -> RoomDrawing? {
+        struct Drawing: Decodable, Sendable { let current: RoomDrawing? }
+        struct Venue: Decodable, Sendable { let drawing: Drawing? }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try await session.graphQL("""
+            query StaffRoomDrawing($id: ID!) { venues { venue(id: $id) { drawing { current { \(RoomDrawing.roomDrawingFields) } } } } }
+            """, variables: ["id": .string(venueID)], as: Response.self)
+        return response.venues.venue?.drawing?.current
+    }
+
+    /// Opens a free prize drawing at the venue (closing any still running); its screens show the prize, the count
+    /// and, with `drawsAt`, a countdown. Staff still press Draw.
+    @discardableResult
+    public func openRoomDrawing(venueID: String, prize: String, claimNote: String? = nil,
+                                drawsAt: Date? = nil) async throws -> RoomDrawing {
+        struct Response: Decodable, Sendable { let openRoomDrawing: DrawingPayload }
+        let note = claimNote.flatMap { $0.isEmpty ? nil : GraphQLValue.string($0) } ?? .null
+        let response = try await session.graphQL("""
+            mutation StaffRoomDrawingOpen($venueId: ID!, $prize: String!, $claimNote: String, $drawsAt: ISO8601DateTime) {
+              openRoomDrawing(input: { venueId: $venueId, prize: $prize, claimNote: $claimNote, drawsAt: $drawsAt }) { drawing { \(RoomDrawing.roomDrawingFields) } }
+            }
+            """, variables: ["venueId": .string(venueID), "prize": .string(prize), "claimNote": note,
+                             "drawsAt": drawsAt.map { .string(ISO8601.string(from: $0)) } ?? .null],
+            as: Response.self)
+        return response.openRoomDrawing.drawing
+    }
+
+    /// Draws the winner at random from everyone entered; again on a drawn one picks someone not drawn yet.
+    @discardableResult
+    public func drawRoomDrawing(id: String) async throws -> RoomDrawing {
+        struct Response: Decodable, Sendable { let drawRoomDrawing: DrawingPayload }
+        let response = try await session.graphQL("""
+            mutation StaffRoomDrawingDraw($id: ID!) { drawRoomDrawing(input: { id: $id }) { drawing { \(RoomDrawing.roomDrawingFields) } } }
+            """, variables: ["id": .string(id)], as: Response.self)
+        return response.drawRoomDrawing.drawing
+    }
+
+    /// Closes it: the screens move on and the entries are deleted. The winner is kept.
+    @discardableResult
+    public func closeRoomDrawing(id: String) async throws -> RoomDrawing {
+        struct Response: Decodable, Sendable { let closeRoomDrawing: DrawingPayload }
+        let response = try await session.graphQL("""
+            mutation StaffRoomDrawingClose($id: ID!) { closeRoomDrawing(input: { id: $id }) { drawing { \(RoomDrawing.roomDrawingFields) } } }
+            """, variables: ["id": .string(id)], as: Response.self)
+        return response.closeRoomDrawing.drawing
     }
 
     /// What the lineup on now has set for the screens; nil while it sets nothing.

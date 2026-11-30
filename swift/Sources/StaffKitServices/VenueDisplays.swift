@@ -30,6 +30,11 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
         /// Song requests: one code to request a song, and the requests playing, up next and with the DJ. Something to
         /// show while the room takes requests or has some waiting.
         case songRequests = "SONG_REQUESTS"
+        /// The pickup board: food and drink orders ready to collect and being made, with the code to the venue's
+        /// ordering page (`VenuePickupBoard`). Every screen also slides up the "ready" banner over what it shows.
+        case pickup = "PICKUP"
+        /// The venue's order screen: its menu (`VenueMenuItem`) and one code to its ordering page.
+        case menu = "MENU"
 
         public var id: String { rawValue }
 
@@ -43,6 +48,8 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
             case .photoWall: "Photo wall"
             case .karaoke: "KaraFun"
             case .songRequests: "Song requests"
+            case .pickup: "Pickup board"
+            case .menu: "Order screen"
             }
         }
 
@@ -57,6 +64,8 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
             case .photoWall: "Photographers’ recent photos"
             case .karaoke: "KaraFun’s screen, from the Mac running Velvet"
             case .songRequests: "A code to request a song, and the requests up next"
+            case .pickup: "Food and drink orders ready to collect"
+            case .menu: "Your menu and a code to order from"
             }
         }
 
@@ -113,11 +122,24 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
         public var photos: Bool
         /// A board's or chat wall's chat size (the server answers medium for the rest).
         public var chatSize: ChatSize
+        /// A board's layout (Classic unless set). Read with ``VenueManagementClient/venueScreenLook(venueID:displayID:)``
+        /// and ``StaffVenueDisplay/applying(_:)``, since servers before the field turn the whole display away.
+        public var layout: StaffBoardLayout
+        /// A board's chat side (right unless set).
+        public var chatSide: StaffChatSide
+        /// A board's custom layout, with layout `.custom`.
+        public var layoutId: String?
+        /// Whether its layout and chat side were read from the server (``StaffVenueDisplay/applying(_:)``), so a save
+        /// always sends them, Classic included. Unread, they're sent only when set: a server from before layouts
+        /// refuses them, and one with layouts keeps a board's layout when a save says nothing about it.
+        public var styled = false
 
         public init(type: Screen, slideshowId: String? = nil, slideId: String? = nil, seconds: Int? = nil,
-                    photos: Bool = false, chatSize: ChatSize = .medium) {
+                    photos: Bool = false, chatSize: ChatSize = .medium, layout: StaffBoardLayout = .classic,
+                    chatSide: StaffChatSide = .right, layoutId: String? = nil) {
             self.type = type; self.slideshowId = slideshowId; self.slideId = slideId; self.seconds = seconds
-            self.photos = photos; self.chatSize = chatSize
+            self.photos = photos; self.chatSize = chatSize; self.layout = layout; self.chatSide = chatSide
+            self.layoutId = layoutId
         }
 
         public init(from decoder: Decoder) throws {
@@ -131,6 +153,10 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
             photos = try container.decodeIfPresent(Bool.self, forKey: .photos) ?? false
             // A size this build doesn't know draws at medium.
             chatSize = (try container.decodeIfPresent(String.self, forKey: .chatSize)).flatMap(ChatSize.init) ?? .medium
+            // Layouts this build doesn't know draw as Classic.
+            layout = (try container.decodeIfPresent(String.self, forKey: .layout)).flatMap(StaffBoardLayout.init) ?? .classic
+            chatSide = (try container.decodeIfPresent(String.self, forKey: .chatSide)).flatMap(StaffChatSide.init) ?? .right
+            layoutId = try container.decodeIfPresent(String.self, forKey: .layoutId)
         }
 
         /// The entry as `VenueDisplayEntryInput`, with only its type's options.
@@ -141,6 +167,12 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
                 fields["photos"] = .bool(photos)
                 fields["chatSize"] = .string(chatSize.rawValue)
                 if let slideshowId { fields["slideshowId"] = .string(slideshowId) }
+                // Sent when read from the server or set, so a server from before layouts still takes a plain board.
+                if styled || layout != .classic || chatSide != .right {
+                    fields["layout"] = .string(layout.rawValue)
+                    fields["chatSide"] = .string(chatSide.rawValue)
+                    if layout == .custom, let layoutId { fields["layoutId"] = .string(layoutId) }
+                }
             case .slideshow:
                 if let slideshowId { fields["slideshowId"] = .string(slideshowId) }
                 if let slideId { fields["slideId"] = .string(slideId) }

@@ -1851,6 +1851,33 @@ enum BingoStyle {
 }
 
 """
+How a screen lays out its board (a display's board entry), so boards don't look
+the same at every venue (Rick, 2026-11-30). The content and the one QR code are
+the same in every layout.
+"""
+enum BoardLayout {
+  """
+  The lineup beside the chat. The default.
+  """
+  CLASSIC
+
+  """
+  One of the venue's own layouts (layoutId, Venue.screenLayouts).
+  """
+  CUSTOM
+
+  """
+  Who's on now, large, with the night beside it and the chat along the bottom.
+  """
+  SPOTLIGHT
+
+  """
+  The night as cards across the top, a wide chat below.
+  """
+  TIMELINE
+}
+
+"""
 Software with a name of its own, like Glam, the AI host. Never a person, so it has no presence and nobody to block.
 """
 type BotSender implements Sender {
@@ -2591,6 +2618,21 @@ enum ChatSenderKind {
   Someone posting as the venue: its name and photo, in a squarer avatar.
   """
   VENUE
+}
+
+"""
+Which side of a board the room's chat sits on.
+"""
+enum ChatSide {
+  """
+  On the left, the board mirrored.
+  """
+  LEFT
+
+  """
+  On the right. The default.
+  """
+  RIGHT
 }
 
 """
@@ -19778,6 +19820,231 @@ type ScreenBackdrop implements HasPhotoFocus {
 }
 
 """
+A block in a venue's own board layout (VenueScreenLayout): one piece of the
+board, drawn the way the built-in layouts draw it.
+"""
+enum ScreenBlockKind {
+  """
+  The room's chat.
+  """
+  CHAT
+
+  """
+  The time and the venue name.
+  """
+  CLOCK
+
+  """
+  The screen's one QR code: a tip while an act is up, a sign-up, else the join code. At most one per layout.
+  """
+  CODE
+
+  """
+  Tonight's running order, intermissions included.
+  """
+  LINEUP
+
+  """
+  The venue's logo (its theme's, else its own).
+  """
+  LOGO
+
+  """
+  The song playing, with up next.
+  """
+  NOW_PLAYING
+
+  """
+  The board's slideshow: posters and photos, taking turns.
+  """
+  POSTERS
+
+  """
+  Who's on stage now, or the intermission countdown.
+  """
+  SPOTLIGHT
+}
+
+"""
+A corner of a screen, where a venue theme draws its logo.
+"""
+enum ScreenCorner {
+  """
+  Bottom left.
+  """
+  BOTTOM_LEFT
+
+  """
+  Bottom right.
+  """
+  BOTTOM_RIGHT
+
+  """
+  Top left.
+  """
+  TOP_LEFT
+
+  """
+  Top right. The default.
+  """
+  TOP_RIGHT
+}
+
+"""
+A venue screen theme's type style. Each screen app maps it to fonts it has, so
+no font file is shipped and every screen reads the same way.
+"""
+enum ScreenFont {
+  """
+  A narrow, tall sans serif: a poster, a sports bar.
+  """
+  CONDENSED
+
+  """
+  A heavy display weight for headings, the sans serif for the rest.
+  """
+  DISPLAY
+
+  """
+  A monospaced face: a dive, a club flyer.
+  """
+  MONO
+
+  """
+  A rounded sans serif: friendly, soft.
+  """
+  ROUNDED
+
+  """
+  A serif: a lounge, a theatre.
+  """
+  SERIF
+
+  """
+  The screen's own sans serif. The default.
+  """
+  SYSTEM
+}
+
+"""
+A venue's own board layout, made in Velvet's layout editor: blocks on a grid
+over a 16:9 screen. A board entry draws it with layout CUSTOM and its layoutId.
+"""
+type ScreenLayout {
+  """
+  Its blocks. They never overlap.
+  """
+  blocks: [ScreenLayoutBlock!]!
+
+  """
+  Grid columns across the screen.
+  """
+  columns: Int!
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  What the venue calls it.
+  """
+  name: String!
+
+  """
+  Grid rows down the screen.
+  """
+  rows: Int!
+
+  """
+  When it last changed.
+  """
+  updatedAt: ISO8601DateTime!
+}
+
+"""
+One block of a venue's own board layout, in grid cells from the top left.
+"""
+type ScreenLayoutBlock {
+  """
+  Its height in rows.
+  """
+  h: Int!
+
+  """
+  What it shows.
+  """
+  type: ScreenBlockKind!
+
+  """
+  Its width in columns.
+  """
+  w: Int!
+
+  """
+  Its left column, from 0.
+  """
+  x: Int!
+
+  """
+  Its top row, from 0.
+  """
+  y: Int!
+}
+
+"""
+How a venue's screens look (Rick, 2026-11-30: theme colours, logo and overlays
+per venue). Null fields mean the screens' usual look, so a screen app can apply
+only what is set.
+"""
+type ScreenTheme {
+  """
+  #RRGGBB for accents (the lineup marker, QR frame, headings); null: the audience's accent.
+  """
+  accentColor: String
+
+  """
+  #RRGGBB behind everything; null: near-black.
+  """
+  backgroundColor: String
+
+  """
+  Whether the venue set anything, i.e. its screens look its own way.
+  """
+  custom: Boolean!
+
+  """
+  The type style.
+  """
+  font: ScreenFont!
+
+  """
+  Where the logo goes.
+  """
+  logoCorner: ScreenCorner!
+
+  """
+  The logo the theme uploaded; null: the venue's own picture.
+  """
+  logoUrl: PhotoURL
+
+  """
+  A full-screen image with transparency laid over boards (a frame, a series banner), stretched to the screen.
+  """
+  overlayUrl: PhotoURL
+
+  """
+  #RRGGBB, a second accent for highlights.
+  """
+  secondColor: String
+
+  """
+  #RRGGBB for text; null: whichever of white or black reads.
+  """
+  textColor: String
+}
+
+"""
 The wind-down on a venue's screens tonight (ScreenWindDown): the one showing
 now, else the next one, with the text to show. Screens show it full screen in
 place of their loop while `active`, and may count down to `startsAt` otherwise.
@@ -23376,6 +23643,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   bingo: IVenueBingo!
 
   """
+  The instance's IVenueDrawing mixin. Left out of the schema where its module isn't installed.
+  """
+  drawing: IVenueDrawing!
+
+  """
   Whether the viewer can send a safety alert here now (sendSafetyAlert): the app
   places them at the venue. The apps show "Get help" only then.
   """
@@ -23853,6 +24125,16 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   screenDealsToReview: [PromoPlacement!]! @requires(permissions: ["venues:read:mine", "venues:admin:*"]) @endpoint(in: [STAFF])
 
   """
+  Its own board layouts, made in Velvet’s layout editor. Its managers and devices only.
+  """
+  screenLayouts: [ScreenLayout!]! @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
+  How its screens look: colours, type, logo, overlay (the usual look when nothing is set). Its managers and devices only.
+  """
+  screenTheme: ScreenTheme @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
   Whether its screens show other venues' network ads and events from its own audience. Off unless it turns it on.
   """
   screenVenueAds: Boolean! @endpoint(in: [STAFF])
@@ -24321,9 +24603,19 @@ type VenueDisplay {
   ranking: [VenueDisplayEntry!]!
 
   """
+  The venue's own layouts its ranking draws (board entries with layout CUSTOM).
+  """
+  screenLayouts: [ScreenLayout!]!
+
+  """
   The slideshows its ranking plays, the default poster list included when an entry uses it.
   """
   slideshows: [VenueSlideshow!]!
+
+  """
+  How the venue's screens look: colours, type, logo, overlay. The same on every screen at the venue.
+  """
+  theme: ScreenTheme!
 }
 
 """
@@ -24332,9 +24624,24 @@ shows the first entry that has something to show.
 """
 type VenueDisplayEntry {
   """
+  A board's: which side its chat sits on. RIGHT unless set.
+  """
+  chatSide: ChatSide!
+
+  """
   A board's or chat wall's: how big the chat is drawn.
   """
   chatSize: ChatTextSize!
+
+  """
+  A board's: how it is laid out. CLASSIC unless set.
+  """
+  layout: BoardLayout!
+
+  """
+  A board's custom layout (VenueDisplay.screenLayouts); null for the built-in layouts.
+  """
+  layoutId: ID
 
   """
   A board's: whether the photographers' photos join its slideshow when there are any.
@@ -24398,6 +24705,11 @@ type VenueDisplayGroup {
   What its screens show, best first.
   """
   ranking: [VenueDisplayEntry!]!
+
+  """
+  The venue's own layouts its ranking draws (board entries with layout CUSTOM).
+  """
+  screenLayouts: [ScreenLayout!]!
 
   """
   The slideshows its ranking plays, the default poster list included when an entry uses it.
@@ -26345,4 +26657,159 @@ type WindDownText {
   Whether the automatic wind-down is off.
   """
   off: Boolean!
+}
+
+"""
+A free prize drawing for the people at a venue tonight (doc/ROOM_DRAWINGS.md): staff open and draw it from Velvet, guests enter from Hot Mess, and the venue's screens show it.
+"""
+interface IVenueDrawing @mixin(extensionKey: "trivia", field: "drawing", null: false, on: ["Venue"]) {
+  """
+  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
+  """
+  current: RoomDrawing
+
+  """
+  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
+  """
+  showing: RoomDrawing
+}
+
+"""
+A free prize drawing for the people at a venue tonight: guests enter from Hot Mess while they are there (enterRoomDrawing), staff draw from Velvet (drawRoomDrawing), and the venue's screens show the count, the countdown and the winner by first name and last initial. No purchase is needed.
+"""
+type RoomDrawing {
+  """
+  How the winner claims it: Show this at the bar.
+  """
+  claimNote: String
+
+  """
+  When it closed; null until then.
+  """
+  closedAt: ISO8601DateTime
+
+  """
+  When staff said they would draw, for the countdown; null for no set time.
+  """
+  drawsAt: ISO8601DateTime
+
+  """
+  When the latest winner was drawn; null before.
+  """
+  drawnAt: ISO8601DateTime
+
+  """
+  The screens' code: the venue's drawing in Hot Mess.
+  """
+  enterUrl: String!
+
+  """
+  Whether the viewer has entered.
+  """
+  entered: Boolean!
+
+  """
+  How many have entered. Nobody is named.
+  """
+  entryCount: Int!
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  When it opened.
+  """
+  openedAt: ISO8601DateTime!
+
+  """
+  What the winner gets: A bottle of bubbly.
+  """
+  prize: String!
+
+  """
+  Open, drawn or closed.
+  """
+  state: RoomDrawingState!
+
+  """
+  The winner as the screens show them, first name and last initial (Jamie R.); null before the draw.
+  """
+  winnerName: String
+
+  """
+  Whether the viewer is the winner, so their app can show it.
+  """
+  won: Boolean!
+}
+
+"""
+Where a room drawing is.
+"""
+enum RoomDrawingState {
+  """
+  Over: the screens moved on and the entries are deleted.
+  """
+  CLOSED
+
+  """
+  A winner is up on the screens; staff may draw again.
+  """
+  DRAWN
+
+  """
+  Taking entries; the screens show the prize, the count and the countdown.
+  """
+  OPEN
+}
+
+"""
+The local RoomDrawings implementation of a venue's drawing.
+"""
+type VenueDrawingView implements IVenueDrawing {
+  """
+  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
+  """
+  current: RoomDrawing
+
+  """
+  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
+  """
+  showing: RoomDrawing
+}
+
+"""
+Autogenerated input type of RoomDrawingEnter
+"""
+input RoomDrawingEnterInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing.
+  """
+  id: ID!
+
+  """
+  Takes your entry back instead.
+  """
+  leave: Boolean
+}
+
+"""
+Autogenerated return type of RoomDrawingEnter.
+"""
+type RoomDrawingEnterPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing, with its count.
+  """
+  drawing: RoomDrawing!
 }

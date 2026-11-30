@@ -520,6 +520,14 @@ class Client(_BaseClient):
         Google account's other verified emails."""
         return self._sign_in("/v1/token/google", _google_body(self.configuration, device, id_token, name, access_token))
 
+    def sign_in_with_app_token(self, app_token: str, device: DeviceDescription) -> Credential:
+        """Signs in with a token your own app issued, for an app that already has accounts: your backend signs a
+        short-lived JWT for the signed-in person, and this trades it for a session (``POST /v1/token/exchange``). The
+        audience must trust your issuer first (the console's Settings, App sign-in). The token carries the ``iss`` and
+        ``aud`` set there, your stable ID for the person as ``sub``, an ``exp`` a few minutes away and, unless the
+        audience turned one-time tokens off, a fresh ``jti``: mint a new token for every call."""
+        return self._sign_in("/v1/token/exchange", _app_token_body(self.configuration, device, app_token))
+
     def connect_google(self, id_token: str, device: DeviceDescription) -> Credential:
         """Connects a Google account to the signed-in account and stores the new session."""
         body = _google_body(self.configuration, device, id_token, None, None)
@@ -988,6 +996,9 @@ class AsyncClient(_BaseClient):
             "/v1/token/google", _google_body(self.configuration, device, id_token, name, access_token)
         )
 
+    async def sign_in_with_app_token(self, app_token: str, device: DeviceDescription) -> Credential:
+        return await self._sign_in("/v1/token/exchange", _app_token_body(self.configuration, device, app_token))
+
     async def connect_google(self, id_token: str, device: DeviceDescription) -> Credential:
         body = _google_body(self.configuration, device, id_token, None, None)
         body["connect"] = True
@@ -1373,6 +1384,12 @@ def _google_body(
 ) -> JSON:
     body: JSON = {"id_token": id_token, "device": device.to_json()}
     body.update(_present(name=name, access_token=access_token, host=configuration.host))
+    return body
+
+
+def _app_token_body(configuration: Configuration, device: DeviceDescription, app_token: str) -> JSON:
+    body: JSON = {"subject_token": app_token, "device": device.to_json()}
+    body.update(_present(host=configuration.host))
     return body
 
 

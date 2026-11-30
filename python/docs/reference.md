@@ -25,6 +25,7 @@ the JSON it came from in `raw`.
 | `sign_in_with_facebook(access_token, device)` | `Credential` | Trades a Facebook user access token. |
 | `sign_in_with_facebook_code(code, redirect_uri, device)` | `Credential` | Trades the code from Facebook's OAuth dialog. |
 | `sign_in_with_google(id_token, device, *, name, access_token)` | `Credential` | Trades a Google ID token. |
+| `sign_in_with_app_token(app_token, device)` | `Credential` | Trades a JWT your own app issued, once the audience trusts your issuer. |
 | `sign_in_with_apple(identity_token, device, *, first_name, last_name, authorization_code, redirect_uri, nonce)` | `Credential` | Trades a Sign in with Apple credential. |
 | `sign_in_with_review_code(code, device)` | `Credential` | Signs an App Reviewer in while the audience is in review. |
 | `connect_google(id_token, device)`, `connect_facebook(code, redirect_uri, device)` | `Credential` | Adds a provider to the signed-in account. |

@@ -2,6 +2,12 @@
 
 The Python package's own versions, separate from the Swift and Kotlin SDKs' [CHANGELOG.md](../CHANGELOG.md).
 
+## 0.3.0 (2026-11-30)
+
+`sign_in_with_app_token(app_token, device)` on `Client` and `AsyncClient`: sign someone in with a JWT your own app
+issued, for apps that already have accounts. The audience adds your app as a trusted issuer in the admin console
+first. Needs the API's `POST /v1/token/exchange`.
+
 ## 0.2.0 (2026-11-26)
 
 Service tokens renewed before they run out and re-traded once after a refusal (`Client.from_environment()`,

@@ -5,6 +5,17 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: team trivia (0.121.0; audience_kit_api team mode). `TriviaRound` reads `teams`, `lockIns` (each team
+  tonight, whether it locked in and, once revealed, whether it was right) and `myTeamAnswer`; `VenueShow` reads
+  tonight's `teams`, `myTeam` and `standings` (`TriviaStandings`: rounds, and per team rank, previous rank, total and
+  points per round), falling back on the show without them on an older API. `createTriviaTeam`, `joinTriviaTeam`,
+  `leaveTriviaTeam` and `lockInTrivia` play. AudienceKitUI: `TriviaRoundCard` plays a team round (join a team, pick
+  or write an answer, lock it in for the team) and `TriviaTeamPicker` joins, starts or leaves a team and shows the
+  standings. Staff: `MarqueeTriviaRound.teams`/`lockIns`, `VenueGames.standings` (`triviaStandings(venueID:)`) for
+  the screens, `ShowEntryDraft.teams` for the lineup editors (read from `showDetails`, falling back without it), and
+  `AK_UI_TEST_ACTIVITY=team_trivia` / `team_trivia_standings` sample data. Team names only, never players.
+  `graphql/*schema.graphql` are the API's from its team trivia branch.
+
 - Swift and Kotlin: regulars (0.120.0; the API's doc/LOYALTY.md, "Regulars by beacon" and "Countersigns"). A guest
   proves they are a regular and nobody keeps track of their visits. `LoyaltyProgram` reads `regularWeeks`,
   `regularPerk` and `regularProof` (falling back on an older API). `LoyaltyWallet.collectVisit` trades what the

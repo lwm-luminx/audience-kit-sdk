@@ -1183,6 +1183,20 @@ export class AudienceKitClient {
     return this.parseJson(await this.data({ path: `/v1/public/venues/${encodeURIComponent(venueId)}/tonight` })) as T;
   }
 
+  /**
+   * An event's live activity now, as the venue's screens show it (`GET /v1/public/events/:id/live`): its trivia
+   * question and vote counts, bingo calls or sing-along song, or `activity: null`; null for no such event. Needs the
+   * public site credential, like `publicTonight`.
+   */
+  async publicEventLive<T = Record<string, unknown>>(eventId: string): Promise<T | null> {
+    try {
+      return this.parseJson(await this.data({ path: `/v1/public/events/${encodeURIComponent(eventId)}/live` })) as T;
+    } catch (error) {
+      if (error instanceof AudienceKitError && error.code === "NOT_FOUND") return null;
+      throw error;
+    }
+  }
+
   // REST
 
   /** Sends a request to a REST endpoint and returns the body of a successful response. */

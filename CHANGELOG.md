@@ -5,6 +5,31 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: team trivia (0.121.0; audience_kit_api team mode). `TriviaRound` reads `teams`, `lockIns` (each team
+  tonight, whether it locked in and, once revealed, whether it was right) and `myTeamAnswer`; `VenueShow` reads
+  tonight's `teams`, `myTeam` and `standings` (`TriviaStandings`: rounds, and per team rank, previous rank, total and
+  points per round), falling back on the show without them on an older API. `createTriviaTeam`, `joinTriviaTeam`,
+  `leaveTriviaTeam` and `lockInTrivia` play. AudienceKitUI: `TriviaRoundCard` plays a team round (join a team, pick
+  or write an answer, lock it in for the team) and `TriviaTeamPicker` joins, starts or leaves a team and shows the
+  standings. Staff: `MarqueeTriviaRound.teams`/`lockIns`, `VenueGames.standings` (`triviaStandings(venueID:)`) for
+  the screens, `ShowEntryDraft.teams` for the lineup editors (read from `showDetails`, falling back without it), and
+  `AK_UI_TEST_ACTIVITY=team_trivia` / `team_trivia_standings` sample data. Team names only, never players.
+  `graphql/*schema.graphql` are the API's from its team trivia branch.
+
+- Swift and Kotlin: regulars (0.120.0; the API's doc/LOYALTY.md, "Regulars by beacon" and "Countersigns"). A guest
+  proves they are a regular and nobody keeps track of their visits. `LoyaltyProgram` reads `regularWeeks`,
+  `regularPerk` and `regularProof` (falling back on an older API). `LoyaltyWallet.collectVisit` trades what the
+  program asks for (the presence beacon's frame, a `LoyaltyTap` read from the bar's tag, or both) for a blind-signed
+  visit, one a week; `becomeRegular` trades visits from enough different weeks for eight one-time passes (an
+  unfinished trade is sent again unchanged); `passToShow` gives the text staff scan, good for about a minute, and
+  `removePass` forgets it. So that a visit or a pass can't be handed to another phone, each is tied to its own
+  one-time P-256 key that can't be copied out (`LoyaltyHolderKeys`: `SecureEnclaveLoyaltyKeys` on Apple devices,
+  `KeystoreLoyaltyHolderKeys` in `audiencekit-android`): the token's nonce is a hash of the public key, and spending
+  it takes a signature from the private one. The binding is checked against the server's vectors in both SDKs.
+  `SecureEnclaveLoyaltyKeys` and `KeystoreLoyaltyHolderKeys` have not been built or run on a device yet.
+  `graphql/schema.graphql` is the API's as of its next branch.
+- Swift and Kotlin: `PlatformCredit.companyEIN` / `COMPANY_EIN`, Love Wins Media, Inc.'s EIN (39-3571165), beside
+  the legal name, for legal pages, receipts and tax forms. The credit doesn't show it.
 - Swift: sing-along lyrics on a music service's song to the millisecond. `VenueTrackTiming` reads `startedAtMs` and
   `reportedAtMs` (falling back on older APIs), and `clock(serverOffset:)` runs from the service's own start time;
   `venueServerClockOffset(venueID:)` measures how far the server's clock is off this device's (shortest of a few

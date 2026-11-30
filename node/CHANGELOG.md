@@ -2,6 +2,13 @@
 
 The `audience-kit` npm package keeps its own version, separate from the Swift and Kotlin SDKs' `VERSION`.
 
+## 0.5.5 (2026-11-30)
+
+- `client.publicEventLive(eventId)`: an event's live activity now (trivia question and votes, bingo calls, sing-along
+  song) with the public site credential. Needs the API's `GET /v1/public/events/:id/live`.
+- `Website.WebsiteClient.clipView(path)`: a share link's card with the App Clip view, which for a performer lists their
+  tip links (`clip.links`).
+
 ## 0.5.4 (2026-11-30)
 
 - `client.signInWithAppToken(appToken, device)`: sign someone in with a JWT your own app issued, for apps that already

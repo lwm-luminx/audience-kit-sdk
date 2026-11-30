@@ -74,4 +74,53 @@ private let showJSON = """
         #expect((body["query"] as? String)?.contains("voteTrivia(input:") == true)
         #expect(voted.myChoice == "Legend")
     }
+
+    @Test func fallsBackToTheShowWithoutTeamsOnAnOlderAPI() async throws {
+        let stub = Stub { request in
+            let query = (try? request.jsonBody()["query"] as? String) ?? ""
+            if query.contains("VenueShowTeams") {
+                return .json(status: 200, body: #"{"errors":[{"message":"Field 'teams' doesn't exist on type 'TriviaRound'"}]}"#)
+            }
+            return .json(status: 200, body: showJSON)
+        }
+        let show = try #require(try await showClient(stub).show(venueID: "v-1"))
+        #expect(show.trivia?.teams == false && show.teams.isEmpty && show.myTeam == nil && show.standings == nil)
+        #expect(stub.requests.count == 2)
+    }
+
+    @Test func readsTeamTriviaAndLocksIn() async throws {
+        let teamRound = """
+        {"id":"t-2","statement":"Who released Believe in 1998?","choices":[{"label":"Cher","count":0},{"label":"Madonna","count":0}],
+         "myChoice":null,"voting":true,"closesAt":null,"answer":null,"roomCall":null,"reveal":null,"revealsAtEnd":false,
+         "revealedAt":null,"message":null,"teams":true,"myTeamAnswer":"Cher",
+         "lockIns":[{"team":{"id":"a","name":"Quizteama Aguilera","memberCount":3,"mine":true},"locked":true,"correct":null,"answer":"Cher"},
+                    {"team":{"id":"b","name":"Les Quizerables","memberCount":2,"mine":false},"locked":false,"correct":null,"answer":null}]}
+        """
+        let body = """
+        {"data":{"venues":{"venue":{"id":"v-1","people":{"runningOrder":{"nodes":[]},"curtainReadiness":null},
+          "trivia":{"current":\(teamRound),
+            "teams":[{"id":"a","name":"Quizteama Aguilera","memberCount":3,"mine":true},{"id":"b","name":"Les Quizerables","memberCount":2,"mine":false}],
+            "myTeam":{"id":"a","name":"Quizteama Aguilera","memberCount":3,"mine":true},
+            "standings":{"rounds":["Round 1: Divas","Round 2: Fill in the blank"],"teams":[
+              {"team":{"id":"b","name":"Les Quizerables"},"rank":1,"previousRank":2,"total":3,"roundScores":[1,2]},
+              {"team":{"id":"a","name":"Quizteama Aguilera"},"rank":2,"previousRank":1,"total":2,"roundScores":[2,0]}]}}}}}}
+        """
+        let stub = Stub { request in
+            let query = (try? request.jsonBody()["query"] as? String) ?? ""
+            if query.contains("lockInTrivia") { return .json(status: 200, body: #"{"data":{"lockInTrivia":{"round":\#(teamRound)}}}"#) }
+            return .json(status: 200, body: body)
+        }
+        let client = showClient(stub)
+        let show = try #require(try await client.show(venueID: "v-1"))
+        let round = try #require(show.trivia)
+        #expect(round.teams && round.lockedInCount == 1 && round.myTeamAnswer == "Cher" && !round.isFillBlank)
+        #expect(show.myTeam?.name == "Quizteama Aguilera" && show.teams.count == 2)
+        let standings = try #require(show.standings)
+        #expect(standings.teams.map(\.movement) == [1, -1] && standings.teams.first?.roundScores == [1, 2])
+
+        let locked = try await client.lockInTrivia(roundID: "t-2", answer: "Cher")
+        #expect(locked.myTeamAnswer == "Cher")
+        let sent = try #require(stub.requests.last).jsonBody()
+        #expect(sent["variables"] as? [String: String] == ["roundId": "t-2", "answer": "Cher"])
+    }
 }

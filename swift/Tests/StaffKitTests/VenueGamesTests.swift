@@ -143,3 +143,36 @@ private func gamesWith(live: String) async throws -> VenueGames {
     #expect(VenueGames(bingo: game, activity: nil, followsActivity: true).showing == .nothing)
     #expect(VenueGames(bingo: game, activity: VenueLiveActivity(kind: "BINGO"), followsActivity: true).showing == .bingo(game))
 }
+
+@Test func venueGamesReadsTeamTriviaAndStandingsForTheScreens() async throws {
+    let teamRound = #"{"id":"r-3","statement":"Who released Believe?","choices":[{"label":"Cher","count":0}],"voting":true,"#
+        + #""closesAt":null,"answer":null,"roomCall":null,"reveal":null,"revealsAtEnd":false,"revealedAt":null,"#
+        + #""format":"MULTIPLE_CHOICE","roundTitle":"Round 1: Divas","questionNumber":2,"roundSize":3,"teams":true,"#
+        + #""lockIns":[{"team":{"id":"a","name":"Quizteama Aguilera"},"locked":true,"correct":null},"#
+        + #"{"team":{"id":"b","name":"Les Quizerables"},"locked":false,"correct":null}]}"#
+    let standings = #"{"rounds":["Round 1: Divas"],"teams":[{"team":{"id":"a","name":"Quizteama Aguilera"},"rank":1,"#
+        + #""previousRank":null,"total":1,"roundScores":[1]}]}"#
+    let stub = Stub { request in
+        let query = (try? request.jsonBody()["query"] as? String) ?? ""
+        if query.contains("liveActivity") { return .json(status: 200, body: noLiveActivity) }
+        if query.contains("bingo") { return .json(status: 200, body: #"{"data":{"venues":{"venue":{"bingo":{"current":null}}}}}"#) }
+        if query.contains("StaffTriviaStandings") {
+            return .json(status: 200, body: #"{"data":{"venues":{"venue":{"trivia":{"standings":\#(standings)}}}}}"#)
+        }
+        return .json(status: 200, body: #"{"data":{"venues":{"venue":{"trivia":{"current":\#(teamRound)}}}}}"#)
+    }
+    let games = try await client(stub).venueGames(venueID: "venue")
+    let round = try #require(games.trivia)
+    #expect(round.isTeams && round.lockedIn.count == 1 && round.lockedIn.of == 2)
+    #expect(games.standings?.teams.first?.team.name == "Quizteama Aguilera" && games.standings?.teams.first?.movement == 0)
+}
+
+@Test func syntheticTeamTriviaLocksTeamsInThenRevealsWithStandings() throws {
+    let started = Date(timeIntervalSince1970: 0)
+    let asking = try #require(SyntheticActivity.games("team_trivia", now: started.addingTimeInterval(30), started: started))
+    let round = try #require(asking.trivia)
+    #expect(round.isTeams && round.voting && round.lockedIn.count == 3 && round.lockedIn.of == 6)
+    let answered = try #require(SyntheticActivity.games("team_trivia_standings", started: started)?.trivia)
+    #expect(answered.isRevealed && answered.lockIns?.contains { $0.correct == true } == true)
+    #expect(asking.standings?.teams.map(\.rank) == [1, 2, 3, 4, 5, 6])
+}

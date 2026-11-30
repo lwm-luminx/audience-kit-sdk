@@ -335,9 +335,13 @@ public struct ShowEntryDetails: Decodable, Sendable, Hashable, Identifiable {
     /// A flexing entry: the longest it stretches to, in minutes; nil for no limit.
     public let maxMinutes: Int?
     public let scenes: [Scene]
+    /// A trivia segment: whether teams play it; nil from an API without team trivia.
+    public let triviaTeams: Bool?
 
-    public init(id: String, notes: String? = nil, preshowMinutes: Int? = nil, maxMinutes: Int? = nil, scenes: [Scene] = []) {
+    public init(id: String, notes: String? = nil, preshowMinutes: Int? = nil, maxMinutes: Int? = nil, scenes: [Scene] = [],
+                triviaTeams: Bool? = nil) {
         self.id = id; self.notes = notes; self.preshowMinutes = preshowMinutes; self.maxMinutes = maxMinutes; self.scenes = scenes
+        self.triviaTeams = triviaTeams
     }
 
     public func scene(_ id: String) -> Scene? { scenes.first { $0.id == id } }
@@ -382,6 +386,8 @@ extension VenueManagementClient {
     static let goNoGoFields = "verdict curtainCall { id title } items { id area state note person { id name avatarUrl } staffAssignment { id name label mine } } counts { area ready total }"
     static let supportStaffFields = "id name label role title required callAt mine person { id name avatarUrl }"
     static let showDetailsFields = "id notes preshowMinutes maxMinutes scenes { id setupSeconds setupNote gapSeconds gapNote note }"
+    /// With team trivia; an API from before it refuses this, so the details are asked again without.
+    static let showDetailsTeamFields = "\(showDetailsFields) triviaTeams"
     static let triviaRoundFields = "id statement choices { label count } voting closesAt driver answer roomCall revealsAtEnd revealedAt"
 
     /// A venue night's show control (tonight when nil, as "yyyy-MM-dd" otherwise).
@@ -427,11 +433,18 @@ extension VenueManagementClient {
         struct Venue: Decodable, Sendable { let people: People }
         struct Venues: Decodable, Sendable { let venue: Venue? }
         struct Response: Decodable, Sendable { let venues: Venues }
-        let response = try await session.graphQL("""
+        let variables: [String: GraphQLValue] = ["id": .string(venueID), "night": night.map(GraphQLValue.string) ?? .null]
+        let teams = try? await session.graphQL("""
+            query StaffShowDetailsTeams($id: ID!, $night: ISO8601Date) {
+              venues { venue(id: $id) { people { runningOrder(night: $night) { nodes { \(Self.showDetailsTeamFields) } } } } }
+            }
+            """, variables: variables, as: Response.self)
+        let response: Response
+        if let teams { response = teams } else { response = try await session.graphQL("""
             query StaffShowDetails($id: ID!, $night: ISO8601Date) {
               venues { venue(id: $id) { people { runningOrder(night: $night) { nodes { \(Self.showDetailsFields) } } } } }
             }
-            """, variables: ["id": .string(venueID), "night": night.map(GraphQLValue.string) ?? .null], as: Response.self)
+            """, variables: variables, as: Response.self) }
         guard let venue = response.venues.venue else { throw AudienceKitError.notFound }
         return Dictionary(venue.people.runningOrder.nodes.map { ($0.id, $0) }) { first, _ in first }
     }
@@ -442,11 +455,17 @@ extension VenueManagementClient {
         struct Event: Decodable, Sendable { let people: People }
         struct Events: Decodable, Sendable { let event: Event? }
         struct Response: Decodable, Sendable { let events: Events }
-        let response = try await session.graphQL("""
+        let teams = try? await session.graphQL("""
+            query StaffEventShowDetailsTeams($id: ID!) {
+              events { event(id: $id) { people { runningOrder { nodes { \(Self.showDetailsTeamFields) } } } } }
+            }
+            """, variables: ["id": .string(eventID)], as: Response.self)
+        let response: Response
+        if let teams { response = teams } else { response = try await session.graphQL("""
             query StaffEventShowDetails($id: ID!) {
               events { event(id: $id) { people { runningOrder { nodes { \(Self.showDetailsFields) } } } } }
             }
-            """, variables: ["id": .string(eventID)], as: Response.self)
+            """, variables: ["id": .string(eventID)], as: Response.self) }
         guard let event = response.events.event else { throw AudienceKitError.notFound }
         return Dictionary(event.people.runningOrder.nodes.map { ($0.id, $0) }) { first, _ in first }
     }
@@ -650,6 +669,10 @@ public struct ShowEntryDraft: Sendable, Hashable {
     public var triviaSet: String?
     /// Whether trivia answers wait for the segment's end (END) rather than show after each round (EACH).
     public var revealAtEnd: Bool
+    /// Whether teams play its trivia: guests join a team in Hot Mess, each team locks in one answer and scores a point
+    /// per right one, and the screens show team standings. Sent only when it changes, so an API without team trivia
+    /// never sees it unless it's turned on.
+    public var teams: Bool = false
     /// Whether it stretches or shrinks to keep the schedule.
     public var flexible: Bool
     public var scenes: [Scene]
@@ -690,6 +713,7 @@ public struct ShowEntryDraft: Sendable, Hashable {
                   detailed: detailed || details != nil, notes: details?.notes ?? "", preshowMinutes: details?.preshowMinutes,
                   minMinutes: entry.minMinutes, maxMinutes: details?.maxMinutes, extraMinutes: entry.extraMinutes, zoned: zoned,
                   endsTo: entry.endsTo)
+        teams = details?.triviaTeams ?? false
     }
 
     /// Intermissions flex by default; acts and segments keep their time.
@@ -721,6 +745,7 @@ public struct ShowEntryDraft: Sendable, Hashable {
         if activity == .trivia {
             if triviaSet != before.triviaSet { fields["triviaSet"] = triviaSet.map(GraphQLValue.string) ?? .null }
             if revealAtEnd != before.revealAtEnd || original == nil { fields["triviaReveal"] = .string(revealAtEnd ? "END" : "EACH") }
+            if teams != before.teams { fields["triviaTeams"] = .bool(teams) }
         }
         if original == nil ? flexible != Self.flexes(kind) : flexible != before.flexible { fields["flexible"] = .bool(flexible) }
         let scenes = isAct ? scenes : []

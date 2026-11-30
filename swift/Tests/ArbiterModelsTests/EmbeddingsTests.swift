@@ -12,6 +12,14 @@ import Testing
         #expect(bge?.downloadURL?.absoluteString == "https://huggingface.co/gpustack/bge-m3-GGUF/resolve/main/bge-m3-Q8_0.gguf")
     }
 
+    @Test func everyModelAllowsCommercialUse() {
+        #expect(EmbeddingCatalog.models.allSatisfy { EmbeddingCatalog.commercialLicenses.contains($0.license ?? "") })
+        // NVIDIA's Llama-Embed-Nemotron-8B is non-commercial (customized-nscl-v1), so Arbiter never offers it.
+        #expect(EmbeddingCatalog.model(slug: "llama-embed-nemotron-8b") == nil)
+        #expect(EmbeddingCatalog.model(slug: "bge-m3")?.license == "MIT")
+        #expect(EmbeddingCatalog.model(slug: "embeddinggemma")?.license == "Gemma")
+    }
+
     @Test func downloadableModelsHaveAChecksumAndFeaturedComeFirst() {
         let models = EmbeddingCatalog.downloadable
         #expect(!models.isEmpty)

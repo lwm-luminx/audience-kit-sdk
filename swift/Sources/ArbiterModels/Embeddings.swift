@@ -12,6 +12,9 @@ public struct EmbeddingModelSpec: Codable, Sendable, Hashable, Identifiable {
     /// The model's own name on Hugging Face (BAAI/bge-m3).
     public var modelID: String
     public var modelCardURL: String?
+    /// The weights' license: an SPDX id (MIT, Apache-2.0) or a model family's own terms (Gemma). Arbiter is sold, so
+    /// it only offers models whose license allows commercial use (`EmbeddingCatalog.commercialLicenses`).
+    public var license: String?
     public var maker: String?
     /// Where its maker is (ISO 3166 alpha-2), and Garage's wider zone for it (US, EU, CN).
     public var countryOfOrigin: String?
@@ -37,7 +40,7 @@ public struct EmbeddingModelSpec: Codable, Sendable, Hashable, Identifiable {
     public var id: String { slug }
 
     private enum CodingKeys: String, CodingKey {
-        case name, slug, maker, distance, sha256, description, featured
+        case name, slug, license, maker, distance, sha256, description, featured
         case modelID = "model_id"
         case modelCardURL = "model_card_url"
         case countryOfOrigin = "country_of_origin"
@@ -71,9 +74,15 @@ public struct EmbeddingModelSpec: Codable, Sendable, Hashable, Identifiable {
 
 /// Garage's text-embedding models.
 public enum EmbeddingCatalog {
-    /// Every model on Garage's list, in its order.
+    /// The licenses that allow a paid app's customers to run a model: the sync script leaves every other model out,
+    /// and `models` drops any that slips through. Gemma's terms allow commercial use under Google's Prohibited Use
+    /// Policy, which Settings shows before a Gemma download.
+    public static let commercialLicenses: Set<String> = ["MIT", "Apache-2.0", "Gemma"]
+
+    /// Every model on Garage's list whose license allows commercial use, in its order.
     public static let models: [EmbeddingModelSpec] = {
-        (try? JSONDecoder().decode([EmbeddingModelSpec].self, from: Data(garageJSON.utf8))) ?? []
+        let all = (try? JSONDecoder().decode([EmbeddingModelSpec].self, from: Data(garageJSON.utf8))) ?? []
+        return all.filter { EmbeddingCatalog.commercialLicenses.contains($0.license ?? "") }
     }()
 
     /// The ones Arbiter can download and check: a GGUF with a known SHA-256. Garage's featured picks come first.

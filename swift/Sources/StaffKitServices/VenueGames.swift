@@ -79,15 +79,29 @@ public struct MarqueeTriviaRound: Decodable, Sendable, Hashable, Identifiable {
     public let roundTitle: String?
     public let questionNumber: Int?
     public let roundSize: Int?
+    /// Whether teams play it (team mode); nil from an API without team trivia.
+    public let teams: Bool?
+    /// A team round: every team tonight, whether it has locked in, and once revealed whether it was right. Team
+    /// names only, never players.
+    public let lockIns: [MarqueeTriviaLockIn]?
 
     public init(id: String, statement: String, choices: [StaffTriviaRound.Choice] = [], voting: Bool = true,
                 closesAt: String? = nil, answer: String? = nil, roomCall: String? = nil, reveal: String? = nil,
                 revealsAtEnd: Bool = false, revealedAt: String? = nil, format: String? = nil, roundTitle: String? = nil,
-                questionNumber: Int? = nil, roundSize: Int? = nil) {
+                questionNumber: Int? = nil, roundSize: Int? = nil, teams: Bool? = nil,
+                lockIns: [MarqueeTriviaLockIn]? = nil) {
         self.id = id; self.statement = statement; self.choices = choices; self.voting = voting; self.closesAt = closesAt
         self.answer = answer; self.roomCall = roomCall; self.reveal = reveal; self.revealsAtEnd = revealsAtEnd
         self.revealedAt = revealedAt; self.format = format; self.roundTitle = roundTitle
-        self.questionNumber = questionNumber; self.roundSize = roundSize
+        self.questionNumber = questionNumber; self.roundSize = roundSize; self.teams = teams; self.lockIns = lockIns
+    }
+
+    /// Whether teams play it.
+    public var isTeams: Bool { teams == true }
+    /// A team round: how many teams have locked in, of how many.
+    public var lockedIn: (count: Int, of: Int) {
+        let all = lockIns ?? []
+        return (all.filter(\.locked).count, all.count)
     }
 
     public var isRevealed: Bool { answer != nil }
@@ -101,6 +115,54 @@ public struct MarqueeTriviaRound: Decodable, Sendable, Hashable, Identifiable {
     }
     /// A, B, C ... for the choice at `index`.
     public static func letter(_ index: Int) -> String { String(UnicodeScalar(UInt8(65 + index % 26))) }
+}
+
+/// A team trivia team as the screens name it: its name only.
+public struct MarqueeTriviaTeam: Decodable, Sendable, Hashable, Identifiable {
+    public let id: String
+    public let name: String
+    public init(id: String, name: String) { self.id = id; self.name = name }
+}
+
+/// Where a team stands on a team round, for the screens' "who's locked in" list.
+public struct MarqueeTriviaLockIn: Decodable, Sendable, Hashable, Identifiable {
+    public let team: MarqueeTriviaTeam
+    public let locked: Bool
+    /// Whether it was right; nil until revealed.
+    public let correct: Bool?
+    public var id: String { team.id }
+    public init(team: MarqueeTriviaTeam, locked: Bool, correct: Bool? = nil) {
+        self.team = team; self.locked = locked; self.correct = correct
+    }
+}
+
+/// Tonight's team trivia standings for the screens: points per round and in all, by rank. Team names only.
+public struct MarqueeTriviaStandings: Decodable, Sendable, Hashable {
+    public struct Row: Decodable, Sendable, Hashable, Identifiable {
+        public let team: MarqueeTriviaTeam
+        /// From 1; tied teams share one.
+        public let rank: Int
+        /// Its rank before the latest round; nil after the first.
+        public let previousRank: Int?
+        public let total: Int
+        /// Points per round, in ``MarqueeTriviaStandings/rounds`` order.
+        public let roundScores: [Int]
+        public var id: String { team.id }
+
+        public init(team: MarqueeTriviaTeam, rank: Int, previousRank: Int? = nil, total: Int, roundScores: [Int]) {
+            self.team = team; self.rank = rank; self.previousRank = previousRank; self.total = total
+            self.roundScores = roundScores
+        }
+
+        /// Places gained since the last round (negative when it slipped); 0 with no last round.
+        public var movement: Int { previousRank.map { $0 - rank } ?? 0 }
+    }
+
+    /// "Round 1: Divas", ..., or each trivia segment's title.
+    public let rounds: [String]
+    public let teams: [Row]
+
+    public init(rounds: [String], teams: [Row]) { self.rounds = rounds; self.teams = teams }
 }
 
 /// The song a venue's room is singing along to (Venue.liveActivity.song): its lines with their words and times, and
@@ -173,14 +235,16 @@ public struct VenueGames: Sendable, Hashable {
     public let activity: VenueLiveActivity?
     /// Whether the API said what's set (Venue.liveActivity). An API without it leaves the screen to pick, as before.
     public let followsActivity: Bool
+    /// Tonight's team trivia standings; nil with no teams (or an API without team trivia).
+    public let standings: MarqueeTriviaStandings?
 
     /// The room drawing the screens show (Venue.drawing.showing): open or with a winner up; nil otherwise.
     public let drawing: RoomDrawing?
 
     public init(bingo: StaffBingoGame? = nil, trivia: MarqueeTriviaRound? = nil, activity: VenueLiveActivity? = nil,
-                followsActivity: Bool = false, drawing: RoomDrawing? = nil) {
+                followsActivity: Bool = false, standings: MarqueeTriviaStandings? = nil, drawing: RoomDrawing? = nil) {
         self.bingo = bingo; self.trivia = trivia; self.activity = activity; self.followsActivity = followsActivity
-        self.drawing = drawing
+        self.standings = standings; self.drawing = drawing
     }
 
     public enum Showing: Hashable, Sendable {
@@ -210,6 +274,9 @@ public struct VenueGames: Sendable, Hashable {
 extension VenueManagementClient {
     static let bingoGameFields = "id style pattern running highest remaining startedAt endedAt calls { number letter label } lastCall { number letter label }"
     static let marqueeTriviaFields = "id statement choices { label count } voting closesAt answer roomCall reveal revealsAtEnd revealedAt format roundTitle questionNumber roundSize"
+    /// With team mode; an API from before it refuses these, so it's asked again without.
+    static let marqueeTeamTriviaFields = "id statement choices { label count } voting closesAt answer roomCall reveal revealsAtEnd revealedAt format roundTitle questionNumber roundSize teams lockIns { team { id name } locked correct }"
+    static let marqueeStandingsFields = "rounds teams { team { id name } rank previousRank total roundScores }"
 
     static let liveSongFields = "title artist line startedAt timing { syncedLines { time text } }"
     /// With where the venue's player is in the song; an API from before it refuses these, so it's asked again without.
@@ -221,6 +288,7 @@ extension VenueManagementClient {
         if let kind = SyntheticActivity.requested, let games = SyntheticActivity.games(kind) { return games }
         async let bingo = try? currentBingoGame(venueID: venueID)
         async let trivia = try? marqueeTrivia(venueID: venueID)
+        async let standings = try? triviaStandings(venueID: venueID)
         // Not try?: it would flatten "the API said none" (nil) into "the API couldn't say".
         async let live: VenueLiveActivity?? = {
             do { return .some(try await liveActivity(venueID: venueID)) } catch { return .none }
@@ -228,7 +296,8 @@ extension VenueManagementClient {
         async let drawing = try? showingRoomDrawing(venueID: venueID)
         let activity = await live
         return VenueGames(bingo: await bingo ?? nil, trivia: await trivia ?? nil, activity: activity ?? nil,
-                          followsActivity: activity != nil, drawing: await drawing ?? nil)
+                          followsActivity: activity != nil, standings: await standings ?? nil,
+                          drawing: await drawing ?? nil)
     }
 
     // MARK: Room drawings (audience_kit_api doc/ROOM_DRAWINGS.md)
@@ -330,10 +399,28 @@ extension VenueManagementClient {
         struct Venue: Decodable, Sendable { let trivia: Trivia? }
         struct Venues: Decodable, Sendable { let venue: Venue? }
         struct Response: Decodable, Sendable { let venues: Venues }
+        if let response = try? await session.graphQL("""
+            query StaffMarqueeTeamTrivia($id: ID!) { venues { venue(id: $id) { trivia { current { \(Self.marqueeTeamTriviaFields) } } } } }
+            """, variables: ["id": .string(venueID)], as: Response.self) {
+            return response.venues.venue?.trivia?.current
+        }
         let response = try await session.graphQL("""
             query StaffMarqueeTrivia($id: ID!) { venues { venue(id: $id) { trivia { current { \(Self.marqueeTriviaFields) } } } } }
             """, variables: ["id": .string(venueID)], as: Response.self)
         return response.venues.venue?.trivia?.current
+    }
+
+    /// Tonight's team trivia standings at the venue, for the screens; nil with no teams. Throws on an API without
+    /// team trivia.
+    public func triviaStandings(venueID: String) async throws -> MarqueeTriviaStandings? {
+        struct Trivia: Decodable, Sendable { let standings: MarqueeTriviaStandings? }
+        struct Venue: Decodable, Sendable { let trivia: Trivia? }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try await session.graphQL("""
+            query StaffTriviaStandings($id: ID!) { venues { venue(id: $id) { trivia { standings { \(Self.marqueeStandingsFields) } } } } }
+            """, variables: ["id": .string(venueID)], as: Response.self)
+        return response.venues.venue?.trivia?.standings
     }
 
     /// Starts a game of bingo at the venue (ending any still running); its screens show the board.

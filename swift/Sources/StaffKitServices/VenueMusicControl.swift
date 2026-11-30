@@ -361,6 +361,23 @@ public struct VenueTrackTiming: Sendable, Equatable {
 }
 
 extension VenueManagementClient {
+    /// Whether the venue's sing-along screens may show lyrics in time with its business music service (Soundtrack,
+    /// Rockbot): only once the venue has that service's karaoke license on file. Soundtrack says timing lyrics to its
+    /// playback needs one (2026-11-30), so it's off by default. False also when the API is older than the field or
+    /// can't be read: lyrics on the service's songs stay off unless the API says yes.
+    public func venueServiceLyrics(venueID: String) async -> Bool {
+        struct Music: Decodable, Sendable { let serviceLyrics: Bool? }
+        struct Venue: Decodable, Sendable { let music: Music? }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try? await session.graphQL("""
+            query VelvetServiceLyrics($id: ID!) { venues { venue(id: $id) { music { serviceLyrics } } } }
+            """, variables: ["id": .string(venueID)], as: Response.self)
+        return response?.venues.venue?.music?.serviceLyrics ?? false
+    }
+}
+
+extension VenueManagementClient {
     /// Where the venue's song is, its length and ISRC (an API before those gives the position alone). Nil with nothing
     /// playing.
     public func venueTrackTiming(venueID: String) async throws -> VenueTrackTiming? {

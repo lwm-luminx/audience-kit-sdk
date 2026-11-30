@@ -98,6 +98,22 @@ private func musicClient(_ stub: Stub) -> VenueManagementClient {
     #expect(timing.clock()?.playing == false)
 }
 
+@Test func serviceLyricsFollowTheAPI() async throws {
+    let on = Stub { _ in .json(status: 200, body: #"{"data":{"venues":{"venue":{"music":{"serviceLyrics":true}}}}}"#) }
+    #expect(await musicClient(on).venueServiceLyrics(venueID: "v1"))
+    let body = try #require(on.requests.first).jsonBody()
+    #expect((body["query"] as? String)?.contains("serviceLyrics") == true)
+    let off = Stub { _ in .json(status: 200, body: #"{"data":{"venues":{"venue":{"music":{"serviceLyrics":false}}}}}"#) }
+    #expect(await musicClient(off).venueServiceLyrics(venueID: "v1") == false)
+}
+
+@Test func serviceLyricsStayOffOnAnOlderAPI() async {
+    let stub = Stub { _ in
+        .json(status: 200, body: #"{"errors":[{"message":"Field 'serviceLyrics' doesn't exist on type 'IVenueMusic'"}]}"#)
+    }
+    #expect(await musicClient(stub).venueServiceLyrics(venueID: "v1") == false)
+}
+
 @Test func nothingPlayingHasNoTiming() async throws {
     let stub = Stub { _ in .json(status: 200, body: #"{"data":{"venues":{"venue":{"music":{"nowPlaying":null}}}}}"#) }
     #expect(try await musicClient(stub).venueTrackTiming(venueID: "v1") == nil)

@@ -121,6 +121,23 @@ public struct StaffSafetyAlert: Decodable, Sendable, Identifiable, Hashable {
     /// A safety responder picked it up, not the venue's staff; nil from an API before responders.
     public let acknowledgedByResponder: Bool?
 
+    // Festival safety response (FestivalSafety.swift): asked for only by a `SafetyResponderClient(festival: true)`,
+    // so nil everywhere else.
+    /// At a festival: which of the venue's stages or areas the guest is at.
+    public let stageZone: SafetyZone?
+    /// Whether the guest is sharing where they are with the people on site.
+    public let locationShared: Bool?
+    /// Where the guest chose to share they are; the people on site only, gone when the alert ends.
+    public let guestLocation: GuestLocation?
+    /// When whoever is on it said they're with the guest.
+    public let arrivedAt: String?
+    /// MEDICAL, SECURITY and/or CREW: the backup asked for.
+    public let backupKinds: [String]?
+    public let backupRequestedAt: String?
+    /// The safety crew member a lead sent, and whether it was you.
+    public let assignedToName: String?
+    public let assignedToMe: Bool?
+
     /// Still waiting for someone, or picked up and not closed: what the pinned card shows.
     public var isActive: Bool { state == "OPEN" || state == "ACKNOWLEDGED" }
     public var isOpen: Bool { state == "OPEN" }

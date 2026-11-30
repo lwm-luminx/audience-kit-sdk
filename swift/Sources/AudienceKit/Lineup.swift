@@ -467,12 +467,38 @@ public struct SongRequestDraft: Sendable, Hashable {
     public var title: String
     public var artist: String?
     public var note: String?
+    /// The track picked from the venue's Soundtrack catalogue (``SongRequestTrack/id``); nil when typed.
+    public var serviceTrackID: String?
 
-    public init(title: String, artist: String? = nil, note: String? = nil) {
+    public init(title: String, artist: String? = nil, note: String? = nil, serviceTrackID: String? = nil) {
         self.title = title
         self.artist = artist
         self.note = note
+        self.serviceTrackID = serviceTrackID
     }
+
+    /// A request for a track picked from the venue's catalogue.
+    public init(track: SongRequestTrack, note: String? = nil) {
+        self.init(title: track.title, artist: track.artists.isEmpty ? nil : track.artists.joined(separator: ", "),
+                  note: note, serviceTrackID: track.id)
+    }
+}
+
+/// A song in the venue's licensed music catalogue (its Soundtrack), to request
+/// (``AudienceSession/songRequestTracks(venueID:query:)``). Staff still decide whether it plays.
+public struct SongRequestTrack: Codable, Sendable, Hashable, Identifiable {
+    public let id: String
+    public let title: String
+    public let artists: [String]
+    public let album: String?
+    public let artworkUrl: String?
+
+    public init(id: String, title: String, artists: [String] = [], album: String? = nil, artworkUrl: String? = nil) {
+        self.id = id; self.title = title; self.artists = artists; self.album = album; self.artworkUrl = artworkUrl
+    }
+
+    /// "Believe · Cher".
+    public var songLine: String { ([title] + [artists.joined(separator: ", ")]).filter { !$0.isEmpty }.joined(separator: " · ") }
 }
 
 /// A venue's lineup tonight, in running order, its karaoke signups and its song requests: what
@@ -676,6 +702,25 @@ extension Queries {
     }
     """
 
+    static let requestPickedSong = """
+    mutation RequestPickedSong($venueId: ID!, $title: String!, $artist: String, $note: String, $serviceTrackId: ID!) {
+      requestSong(input: { venueId: $venueId, kind: SONG, title: $title, artist: $artist, note: $note,
+                           serviceTrackId: $serviceTrackId }) {
+        request { \(songRequestFields) }
+      }
+    }
+    """
+
+    static let songRequestTracks = """
+    query SongRequestTracks($id: ID!, $query: String!) {
+      venues { venue(id: $id) { requests { song { catalog tracks(query: $query) { id title artists album artworkUrl } } } } }
+    }
+    """
+
+    static let songRequestCatalog = """
+    query SongRequestCatalog($id: ID!) { venues { venue(id: $id) { requests { song { catalog } } } } }
+    """
+
     static let withdrawSongRequest = """
     mutation WithdrawSongRequest($id: ID!) {
       withdrawSongRequest(input: { id: $id }) { request { \(songRequestFields) } }
@@ -764,6 +809,47 @@ extension AudienceSession {
     public func requestSong(venueID: String, title: String, artist: String? = nil, note: String? = nil) async throws
         -> SongRequest {
         try await requestSong(venueID: venueID, kind: "SONG", title: title, artist: artist, singer: nil, note: note)
+    }
+
+    /// Asks for a song as drafted in ``SongRequestDraft``: a track picked from the venue's catalogue
+    /// (``SongRequestDraft/serviceTrackID``) goes with its ID, so staff queue that exact track; a typed one as
+    /// ``requestSong(venueID:title:artist:note:)``.
+    @discardableResult
+    public func requestSong(venueID: String, _ draft: SongRequestDraft) async throws -> SongRequest {
+        guard let trackID = draft.serviceTrackID else {
+            return try await requestSong(venueID: venueID, title: draft.title, artist: draft.artist, note: draft.note)
+        }
+        var variables: [String: GraphQLValue] = ["venueId": .string(venueID), "title": .string(draft.title),
+                                                 "serviceTrackId": .string(trackID)]
+        if let artist = draft.artist, !artist.isEmpty { variables["artist"] = .string(artist) }
+        if let note = draft.note, !note.isEmpty { variables["note"] = .string(note) }
+        return try await graphQL(Queries.requestPickedSong, variables: variables, operationName: "RequestPickedSong",
+                                 as: RequestSongResponse.self).requestSong.request
+    }
+
+    /// Whether song requests at the venue are picked from its licensed catalogue (its Soundtrack). False from an API
+    /// before catalogues, or when the check fails: the request form is typed then.
+    public func songRequestCatalog(venueID: String) async -> Bool {
+        struct Song: Decodable, Sendable { let catalog: Bool }
+        struct Requests: Decodable, Sendable { let song: Song }
+        struct Venue: Decodable, Sendable { let requests: Requests }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try? await graphQL(Queries.songRequestCatalog, variables: ["id": .string(venueID)],
+                                          operationName: "SongRequestCatalog", as: Response.self)
+        return response?.venues.venue?.requests.song.catalog ?? false
+    }
+
+    /// Songs in the venue's licensed catalogue matching `query` (a title, an artist, or both), to request one. Empty
+    /// while requests are closed or the venue has none.
+    public func songRequestTracks(venueID: String, query: String) async throws -> [SongRequestTrack] {
+        struct Song: Decodable, Sendable { let tracks: [SongRequestTrack] }
+        struct Requests: Decodable, Sendable { let song: Song }
+        struct Venue: Decodable, Sendable { let requests: Requests }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        return try await graphQL(Queries.songRequestTracks, variables: ["id": .string(venueID), "query": .string(query)],
+                                 operationName: "SongRequestTracks", as: Response.self).venues.venue?.requests.song.tracks ?? []
     }
 
     private func requestSong(venueID: String, kind: String, title: String, artist: String?, singer: String?,

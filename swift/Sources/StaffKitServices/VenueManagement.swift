@@ -323,13 +323,13 @@ public struct VenueEvent: Decodable, Sendable, Identifiable {
     /// sing-along night included.
     public var karaokeSignUp: String? {
         guard let karaoke, karaoke.providerName?.lowercased().contains("karafun") == true else { return nil }
+        // The screens' QR does the linking (karaokeScanURL), so the line says where singing happens, not a URL
+        // (Rick, 2026-11-30: "drop the URL for the sign up to sing, include that its via karafun").
         if let join = karaoke.joinUrl?.trimmingCharacters(in: .whitespaces), !join.isEmpty {
-            let bare = join.split(separator: "?", maxSplits: 1).first.map(String.init) ?? join
-            let shown = bare.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
-            return "Sign up to sing at \(shown)"
+            return "Sign up to sing via KaraFun"
         }
         if let code = karaoke.sessionCode?.trimmingCharacters(in: .whitespaces), !code.isEmpty {
-            return "Sign up to sing in KaraFun with code \(code)"
+            return "Sign up to sing via KaraFun with code \(code)"
         }
         // No code to scan, so nobody can queue from their phone: send them to the KJ when it has one, else the host
         // (Rick, 2026-11-23: "we dont want to say 'search karafun'").
@@ -343,16 +343,14 @@ public struct VenueEvent: Decodable, Sendable, Identifiable {
         }
         return "Speak to \(host) to sign up"
     }
-    /// What a KaraFun night's QR on the venue's screens opens: its session's join page with our referral ID
-    /// (scanUrl), else the plain join page. Nil for any other event, or without a session to join.
+    /// What a KaraFun night's sign-up QR on the venue's screens opens: our event's karaoke page (API scanUrl,
+    /// <audience site>/events/<id>/karaoke), never KaraFun's page directly (Rick, 2026-11-30). Nil for any other
+    /// event, or without a session to join.
     public var karaokeScanURL: URL? {
-        guard let karaoke, karaoke.providerName?.lowercased().contains("karafun") == true else { return nil }
-        for link in [karaoke.scanUrl, karaoke.joinUrl] {
-            if let text = link?.trimmingCharacters(in: .whitespaces), text.hasPrefix("https://"), let url = URL(string: text) {
-                return url
-            }
-        }
-        return nil
+        guard let karaoke, karaoke.providerName?.lowercased().contains("karafun") == true,
+              karaoke.joinUrl?.trimmingCharacters(in: .whitespaces).isEmpty == false,
+              let text = karaoke.scanUrl?.trimmingCharacters(in: .whitespaces), text.hasPrefix("https://") else { return nil }
+        return URL(string: text)
     }
     /// Cents instead of the venue's usual cover: 0 for free, nil for the venue's.
     public var coverCents: Int? { cover?.cents }

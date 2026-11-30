@@ -5,6 +5,13 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: board layouts and venue screen themes (audience_kit_api doc/VENUE_DISPLAYS.md, "Layouts and venue themes").
+  A board entry has `layout` (`StaffBoardLayout`: Classic, Timeline, Spotlight, Custom), `chatSide` and `layoutId`,
+  sent only when set so older servers still take a plain board. `venueScreenLook(venueID:displayID:)` reads the
+  venue's `StaffScreenTheme` (colours, type style, logo and corner, overlay), its `StaffScreenLayout`s (blocks on a
+  grid, with the server's rules in `problem()` and `fits(_:)`) and the display's board styles, in its own query so a
+  server from before them only loses the look; `StaffVenueDisplay.applying(_:)` puts the styles on the ranking.
+  `saveVenueScreenTheme`, `saveVenueScreenLayout`, `deleteVenueScreenLayout`, `venueDisplayGroupStyles`.
 - Swift and Kotlin: `PlatformCredit.companyEIN` / `COMPANY_EIN`, Love Wins Media, Inc.'s EIN (39-3571165), beside
   the legal name, for legal pages, receipts and tax forms. The credit doesn't show it.
 - Swift: sing-along lyrics on a music service's song to the millisecond. `VenueTrackTiming` reads `startedAtMs` and

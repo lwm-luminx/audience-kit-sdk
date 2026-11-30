@@ -2,6 +2,12 @@
 
 The `audience-kit` npm package keeps its own version, separate from the Swift and Kotlin SDKs' `VERSION`.
 
+## 0.5.6 (2026-11-30)
+
+- `client.publicEventKaraoke(eventId)`: a karaoke night's sign-up for its TV QR page (`/events/<id>/karaoke`): partner,
+  session code, join link with `referral` and `disclosure`, and hosts. Needs the API's
+  `GET /v1/public/events/:id/karaoke`.
+
 ## 0.5.5 (2026-11-30)
 
 - `client.publicEventLive(eventId)`: an event's live activity now (trivia question and votes, bingo calls, sing-along

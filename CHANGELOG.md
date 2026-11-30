@@ -12,6 +12,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   grid, with the server's rules in `problem()` and `fits(_:)`) and the display's board styles, in its own query so a
   server from before them only loses the look; `StaffVenueDisplay.applying(_:)` puts the styles on the ranking.
   `saveVenueScreenTheme`, `saveVenueScreenLayout`, `deleteVenueScreenLayout`, `venueDisplayGroupStyles`.
+- Node: Velvet screens on Samsung TVs draw the venue's screen theme. `Velvet.Queries.screenLook` reads the theme and
+  the display's board chat side (its own query, so a server from before themes only loses the look), and
+  `tvLook(response, displayId)` turns it into the cast receiver's `theme` and `chatSide`, to spread into `tvBoard`'s
+  message. The GraphQL contracts follow the API's next branch with the theme fields.
 - Swift and Kotlin: `PlatformCredit.companyEIN` / `COMPANY_EIN`, Love Wins Media, Inc.'s EIN (39-3571165), beside
   the legal name, for legal pages, receipts and tax forms. The credit doesn't show it.
 - Swift: sing-along lyrics on a music service's song to the millisecond. `VenueTrackTiming` reads `startedAtMs` and

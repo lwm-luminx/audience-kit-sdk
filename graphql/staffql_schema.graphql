@@ -1846,6 +1846,33 @@ enum BingoStyle {
 }
 
 """
+How a screen lays out its board (a display's board entry), so boards don't look
+the same at every venue (Rick, 2026-11-30). The content and the one QR code are
+the same in every layout.
+"""
+enum BoardLayout {
+  """
+  The lineup beside the chat. The default.
+  """
+  CLASSIC
+
+  """
+  One of the venue's own layouts (layoutId, Venue.screenLayouts).
+  """
+  CUSTOM
+
+  """
+  Who's on now, large, with the night beside it and the chat along the bottom.
+  """
+  SPOTLIGHT
+
+  """
+  The night as cards across the top, a wide chat below.
+  """
+  TIMELINE
+}
+
+"""
 Software with a name of its own, like Glam, the AI host. Never a person, so it has no presence and nobody to block.
 """
 type BotSender implements Sender {
@@ -2586,6 +2613,21 @@ enum ChatSenderKind {
   Someone posting as the venue: its name and photo, in a squarer avatar.
   """
   VENUE
+}
+
+"""
+Which side of a board the room's chat sits on.
+"""
+enum ChatSide {
+  """
+  On the left, the board mirrored.
+  """
+  LEFT
+
+  """
+  On the right. The default.
+  """
+  RIGHT
 }
 
 """
@@ -4141,9 +4183,22 @@ type EquipmentTrack {
   reportedAt: ISO8601DateTime!
 
   """
+  reportedAt to the millisecond, in ms since 1970: run lyrics from positionMs at
+  this time, not the whole second reportedAt gives. Null on an older report.
+  """
+  reportedAtMs: Float
+
+  """
   Equipment adapter, such as alphatheta-connect.
   """
   source: String
+
+  """
+  When the venue's music service started the song, in ms since 1970 by the
+  server's clock (Soundtrack's startedAt): with serverTimeMs, the most exact
+  clock for lyrics. Null for a device's report.
+  """
+  startedAtMs: Float
 
   """
   Track title.
@@ -9160,6 +9215,22 @@ interface IVenueMusic @mixin(extensionKey: "music", field: "music", null: false,
   queue: VenueMusicQueue
 
   """
+  The server's clock now, in ms since 1970. A screen asks a few times and keeps
+  the answer with the shortest round trip to learn how far its own clock is off,
+  then runs lyrics from startedAtMs or reportedAtMs on the server's time.
+  """
+  serverTimeMs: Float!
+
+  """
+  Whether sing-along screens may show lyrics in time with the venue's business
+  music service (Soundtrack, Rockbot). Off until the venue records a license
+  from that service covering karaoke: Soundtrack says timing lyrics to its
+  playback needs a dedicated karaoke license. While off, the venue's devices get
+  the service's song without its position, length or ISRC, and no words for it.
+  """
+  serviceLyrics: Boolean!
+
+  """
   Tracks at the venue's Soundtrack matching a search, for its staff to queue one
   (queueVenueMusicServiceTrack). Whoever runs the show, as for
   controlVenueMusic.
@@ -11712,6 +11783,26 @@ type LoyaltyProgram {
   provider: LoyaltyProvider!
 
   """
+  What a regular's pass earns, in the venue's words.
+  """
+  regularPerk: String
+
+  """
+  What earns a visit; null when the program doesn't count visits.
+  """
+  regularProof: LoyaltyVisitProof
+
+  """
+  Visits in this many different weeks make a regular; null when the program doesn't count visits.
+  """
+  regularWeeks: Int
+
+  """
+  How many weeks back a visit still counts.
+  """
+  regularWindowWeeks: Int
+
+  """
   What a full card earns, e.g. A free well drink.
   """
   reward: String
@@ -11767,6 +11858,11 @@ What a loyalty key signs.
 """
 enum LoyaltyTokenKind {
   """
+  A regular's pass, shown to staff. Works once.
+  """
+  REGULAR
+
+  """
   A full card's reward, shown to staff.
   """
   REWARD
@@ -11775,6 +11871,32 @@ enum LoyaltyTokenKind {
   One stamp on a punch card.
   """
   STAMP
+
+  """
+  One visit, earned by hearing the venue's presence beacon. The key changes
+  every week, and visits in enough different weeks make a regular.
+  """
+  VISIT
+}
+
+"""
+What a phone sends to earn a visit toward being a regular (doc/LOYALTY.md).
+"""
+enum LoyaltyVisitProof {
+  """
+  The frame it just heard from the venue's presence beacon.
+  """
+  BEACON
+
+  """
+  Both.
+  """
+  BEACON_AND_TAP
+
+  """
+  A tap on the venue's tag: one touch, one visit.
+  """
+  TAP
 }
 
 """
@@ -19618,6 +19740,231 @@ type ScreenBackdrop implements HasPhotoFocus {
 }
 
 """
+A block in a venue's own board layout (VenueScreenLayout): one piece of the
+board, drawn the way the built-in layouts draw it.
+"""
+enum ScreenBlockKind {
+  """
+  The room's chat.
+  """
+  CHAT
+
+  """
+  The time and the venue name.
+  """
+  CLOCK
+
+  """
+  The screen's one QR code: a tip while an act is up, a sign-up, else the join code. At most one per layout.
+  """
+  CODE
+
+  """
+  Tonight's running order, intermissions included.
+  """
+  LINEUP
+
+  """
+  The venue's logo (its theme's, else its own).
+  """
+  LOGO
+
+  """
+  The song playing, with up next.
+  """
+  NOW_PLAYING
+
+  """
+  The board's slideshow: posters and photos, taking turns.
+  """
+  POSTERS
+
+  """
+  Who's on stage now, or the intermission countdown.
+  """
+  SPOTLIGHT
+}
+
+"""
+A corner of a screen, where a venue theme draws its logo.
+"""
+enum ScreenCorner {
+  """
+  Bottom left.
+  """
+  BOTTOM_LEFT
+
+  """
+  Bottom right.
+  """
+  BOTTOM_RIGHT
+
+  """
+  Top left.
+  """
+  TOP_LEFT
+
+  """
+  Top right. The default.
+  """
+  TOP_RIGHT
+}
+
+"""
+A venue screen theme's type style. Each screen app maps it to fonts it has, so
+no font file is shipped and every screen reads the same way.
+"""
+enum ScreenFont {
+  """
+  A narrow, tall sans serif: a poster, a sports bar.
+  """
+  CONDENSED
+
+  """
+  A heavy display weight for headings, the sans serif for the rest.
+  """
+  DISPLAY
+
+  """
+  A monospaced face: a dive, a club flyer.
+  """
+  MONO
+
+  """
+  A rounded sans serif: friendly, soft.
+  """
+  ROUNDED
+
+  """
+  A serif: a lounge, a theatre.
+  """
+  SERIF
+
+  """
+  The screen's own sans serif. The default.
+  """
+  SYSTEM
+}
+
+"""
+A venue's own board layout, made in Velvet's layout editor: blocks on a grid
+over a 16:9 screen. A board entry draws it with layout CUSTOM and its layoutId.
+"""
+type ScreenLayout {
+  """
+  Its blocks. They never overlap.
+  """
+  blocks: [ScreenLayoutBlock!]!
+
+  """
+  Grid columns across the screen.
+  """
+  columns: Int!
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  What the venue calls it.
+  """
+  name: String!
+
+  """
+  Grid rows down the screen.
+  """
+  rows: Int!
+
+  """
+  When it last changed.
+  """
+  updatedAt: ISO8601DateTime!
+}
+
+"""
+One block of a venue's own board layout, in grid cells from the top left.
+"""
+type ScreenLayoutBlock {
+  """
+  Its height in rows.
+  """
+  h: Int!
+
+  """
+  What it shows.
+  """
+  type: ScreenBlockKind!
+
+  """
+  Its width in columns.
+  """
+  w: Int!
+
+  """
+  Its left column, from 0.
+  """
+  x: Int!
+
+  """
+  Its top row, from 0.
+  """
+  y: Int!
+}
+
+"""
+How a venue's screens look (Rick, 2026-11-30: theme colours, logo and overlays
+per venue). Null fields mean the screens' usual look, so a screen app can apply
+only what is set.
+"""
+type ScreenTheme {
+  """
+  #RRGGBB for accents (the lineup marker, QR frame, headings); null: the audience's accent.
+  """
+  accentColor: String
+
+  """
+  #RRGGBB behind everything; null: near-black.
+  """
+  backgroundColor: String
+
+  """
+  Whether the venue set anything, i.e. its screens look its own way.
+  """
+  custom: Boolean!
+
+  """
+  The type style.
+  """
+  font: ScreenFont!
+
+  """
+  Where the logo goes.
+  """
+  logoCorner: ScreenCorner!
+
+  """
+  The logo the theme uploaded; null: the venue's own picture.
+  """
+  logoUrl: PhotoURL
+
+  """
+  A full-screen image with transparency laid over boards (a frame, a series banner), stretched to the screen.
+  """
+  overlayUrl: PhotoURL
+
+  """
+  #RRGGBB, a second accent for highlights.
+  """
+  secondColor: String
+
+  """
+  #RRGGBB for text; null: whichever of white or black reads.
+  """
+  textColor: String
+}
+
+"""
 The wind-down on a venue's screens tonight (ScreenWindDown): the one showing
 now, else the next one, with the text to show. Screens show it full screen in
 place of their loop while `active`, and may count down to `startsAt` otherwise.
@@ -20254,6 +20601,14 @@ type SocialAutopostPlan {
   Kinds that post at their time without review; the rest wait as drafts.
   """
   autoKinds: [String!]!
+
+  """
+  Where a post with no picture of its own gets one: listings (a room from the
+  audience’s listings or a poster generator background) or generated (painted
+  for the post by image generation, metered like poster backgrounds; listings
+  when that isn’t set up).
+  """
+  backgrounds: String!
 
   """
   Unique identifier.
@@ -23570,6 +23925,16 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   screenDealsToReview: [PromoPlacement!]! @requires(permissions: ["venues:read:mine", "venues:admin:*"]) @endpoint(in: [STAFF])
 
   """
+  Its own board layouts, made in Velvet’s layout editor. Its managers and devices only.
+  """
+  screenLayouts: [ScreenLayout!]! @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
+  How its screens look: colours, type, logo, overlay (the usual look when nothing is set). Its managers and devices only.
+  """
+  screenTheme: ScreenTheme @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
   Whether its screens show other venues' network ads and events from its own audience. Off unless it turns it on.
   """
   screenVenueAds: Boolean! @endpoint(in: [STAFF])
@@ -24038,9 +24403,19 @@ type VenueDisplay {
   ranking: [VenueDisplayEntry!]!
 
   """
+  The venue's own layouts its ranking draws (board entries with layout CUSTOM).
+  """
+  screenLayouts: [ScreenLayout!]!
+
+  """
   The slideshows its ranking plays, the default poster list included when an entry uses it.
   """
   slideshows: [VenueSlideshow!]!
+
+  """
+  How the venue's screens look: colours, type, logo, overlay. The same on every screen at the venue.
+  """
+  theme: ScreenTheme!
 }
 
 """
@@ -24049,9 +24424,24 @@ shows the first entry that has something to show.
 """
 type VenueDisplayEntry {
   """
+  A board's: which side its chat sits on. RIGHT unless set.
+  """
+  chatSide: ChatSide!
+
+  """
   A board's or chat wall's: how big the chat is drawn.
   """
   chatSize: ChatTextSize!
+
+  """
+  A board's: how it is laid out. CLASSIC unless set.
+  """
+  layout: BoardLayout!
+
+  """
+  A board's custom layout (VenueDisplay.screenLayouts); null for the built-in layouts.
+  """
+  layoutId: ID
 
   """
   A board's: whether the photographers' photos join its slideshow when there are any.
@@ -24115,6 +24505,11 @@ type VenueDisplayGroup {
   What its screens show, best first.
   """
   ranking: [VenueDisplayEntry!]!
+
+  """
+  The venue's own layouts its ranking draws (board entries with layout CUSTOM).
+  """
+  screenLayouts: [ScreenLayout!]!
 
   """
   The slideshows its ranking plays, the default poster list included when an entry uses it.
@@ -25033,6 +25428,22 @@ type VenueMusicView implements IVenueMusic {
   playlist tonight.
   """
   queue: VenueMusicQueue
+
+  """
+  The server's clock now, in ms since 1970. A screen asks a few times and keeps
+  the answer with the shortest round trip to learn how far its own clock is off,
+  then runs lyrics from startedAtMs or reportedAtMs on the server's time.
+  """
+  serverTimeMs: Float!
+
+  """
+  Whether sing-along screens may show lyrics in time with the venue's business
+  music service (Soundtrack, Rockbot). Off until the venue records a license
+  from that service covering karaoke: Soundtrack says timing lyrics to its
+  playback needs a dedicated karaoke license. While off, the venue's devices get
+  the service's song without its position, length or ISRC, and no words for it.
+  """
+  serviceLyrics: Boolean!
 
   """
   Tracks at the venue's Soundtrack matching a search, for its staff to queue one

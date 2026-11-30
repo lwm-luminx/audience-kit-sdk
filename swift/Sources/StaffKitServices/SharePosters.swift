@@ -14,20 +14,58 @@ public struct SharePack: Sendable {
         public let orientation: String
         public let url: String?
         public let artistName: String?
+        /// Why a background couldn't be made (status FAILED).
+        public let error: String?
         public var commissioned: Bool { kind == "COMMISSIONED" }
+        public var isReady: Bool { status == "READY" && url != nil }
+        public var isGenerating: Bool { status == "GENERATING" }
+
+        public init(id: String, kind: String, status: String, orientation: String, url: String?, artistName: String?,
+                    error: String? = nil) {
+            self.id = id
+            self.kind = kind
+            self.status = status
+            self.orientation = orientation
+            self.url = url
+            self.artistName = artistName
+            self.error = error
+        }
     }
     /// A performer on it, in billing order, with their approved cut-out when they have one.
     public struct Performer: Decodable, Sendable, Identifiable {
         public let id: String
         public let name: String?
         public let posterCutoutUrl: String?
+        /// Every approved headshot's cut-out, their picture (``posterCutoutUrl``) first, for the poster studio to cycle
+        /// through. The API lists headshots only to whoever may change them, so other performers have just their picture.
+        public let cutouts: [String]
 
-        public init(id: String, name: String?, posterCutoutUrl: String?) {
+        public init(id: String, name: String?, posterCutoutUrl: String?, cutouts: [String]? = nil) {
             self.id = id
             self.name = name
             self.posterCutoutUrl = posterCutoutUrl
+            self.cutouts = Self.ordered(posterCutoutUrl, cutouts ?? [])
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, name, posterCutoutUrl, headshots }
+        private struct Headshot: Decodable { let usable: Bool?; let cutoutUrl: String? }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let id = try container.decode(String.self, forKey: .id)
+            let name = try container.decodeIfPresent(String.self, forKey: .name)
+            let picture = try container.decodeIfPresent(String.self, forKey: .posterCutoutUrl)
+            let headshots: [Headshot] = (try? container.decodeIfPresent([Headshot].self, forKey: .headshots)) ?? []
+            let usable = headshots.filter { $0.usable ?? false }.compactMap(\.cutoutUrl)
+            self.init(id: id, name: name, posterCutoutUrl: picture, cutouts: usable)
+        }
+
+        static func ordered(_ picture: String?, _ others: [String]) -> [String] {
+            var seen = Set<String>()
+            return ([picture].compactMap { $0 } + others).filter { seen.insert($0).inserted }
         }
     }
+
 
     /// The signed link (30 days): it opens the event or performer in the app, or on the web without it.
     public let link: URL?
@@ -39,8 +77,17 @@ public struct SharePack: Sendable {
     public let art: [Art]
     /// The event photo or performer banner: shared as it is when there's nothing to make a poster from.
     public let bannerUrl: String?
+    /// What the poster is of, for asking for more art: EVENT or PERSON (the API's PosterSubjectType), and its ID.
+    public let subjectType: String
+    public let subjectID: String
+    /// The venue's own photos a poster can stand on instead of generated art (an event's venue, a performer's home
+    /// venue): its screen backdrops without the mostly-text ones, at most 12, in the API's order, with their faces.
+    public let venuePhotos: [ScreenBackdrop]
+    /// Backgrounds still being made (GENERATING), newest first: the studio waits for them.
+    public let pending: [Art]
 
-    public init(link: URL?, title: String, when: String, place: String, performers: [Performer], art: [Art], bannerUrl: String?) {
+    public init(link: URL?, title: String, when: String, place: String, performers: [Performer], art: [Art], bannerUrl: String?,
+                subjectType: String = "EVENT", subjectID: String = "", venuePhotos: [ScreenBackdrop] = [], pending: [Art] = []) {
         self.link = link
         self.title = title
         self.when = when
@@ -48,7 +95,21 @@ public struct SharePack: Sendable {
         self.performers = performers
         self.art = art
         self.bannerUrl = bannerUrl
+        self.subjectType = subjectType
+        self.subjectID = subjectID
+        self.venuePhotos = Array(venuePhotos.filter { $0.hasText != true }.prefix(12))
+        self.pending = pending
     }
+
+    /// The same poster with its art read again (``TalentManagementClient/posterArt(subjectType:id:)``).
+    public func with(art all: [Art]) -> SharePack {
+        SharePack(link: link, title: title, when: when, place: place, performers: performers,
+                  art: all.filter(\.isReady), bannerUrl: bannerUrl, subjectType: subjectType, subjectID: subjectID,
+                  venuePhotos: venuePhotos, pending: all.filter(\.isGenerating))
+    }
+
+    /// The generated backgrounds, newest first.
+    public var backgrounds: [Art] { art.filter { !$0.commissioned && $0.url != nil } }
 
     /// "with Anya · Darcy", or "" with nobody billed.
     public var billing: String {
@@ -78,15 +139,17 @@ public struct SharePack: Sendable {
 }
 
 extension TalentManagementClient {
-    static let shareArtFields = "posterArt { id kind status orientation url artistName }"
+    static let shareArtFields = "posterArt { id kind status orientation url artistName error }"
+    static let performerFields = "id name posterCutoutUrl headshots { usable cutoutUrl }"
+    static let backdropFields = "screenBackdrops { url source hasText focalPoint { x y } faces { x y width height } }"
 
     /// The event, its art and lineup's cut-outs, and a signed link to it.
     static let eventShareQuery = """
         query BackstageEventShare($id: ID!, $path: String!) {
           shareLink(path: $path, lifetime: MONTH) { url }
           events { event(id: $id) {
-            id name startAt bannerUrl venue { name venue { id tickets { cover { timeZone } } } }
-            people { lineup { nodes { id name posterCutoutUrl } } }
+            id name startAt bannerUrl venue { name venue { id tickets { cover { timeZone } } \(backdropFields) } }
+            people { lineup { nodes { \(performerFields) } } }
             \(shareArtFields)
           } }
         }
@@ -97,8 +160,8 @@ extension TalentManagementClient {
         query BackstagePersonShare($id: ID!, $path: String!) {
           shareLink(path: $path, lifetime: MONTH) { url }
           people { person(id: $id) {
-            id name posterCutoutUrl bannerUrl
-            members { id name posterCutoutUrl }
+            \(performerFields) bannerUrl
+            members { \(performerFields) }
             \(shareArtFields)
           } }
         }
@@ -109,12 +172,29 @@ extension TalentManagementClient {
             struct Link: Decodable, Sendable { let url: String }
             struct Event: Decodable, Sendable {
                 struct People: Decodable, Sendable { let lineup: GraphQLNodes<SharePack.Performer> }
+                struct Place: Decodable, Sendable {
+                    struct Listing: Decodable, Sendable { let screenBackdrops: [ScreenBackdrop]? }
+                    let venue: Listing?
+                }
                 let name: String?
                 let startAt: String?
                 let bannerUrl: String?
                 let venue: EventPlace?
                 let people: People?
                 let posterArt: [SharePack.Art]
+                let photos: [ScreenBackdrop]
+
+                private enum CodingKeys: String, CodingKey { case name, startAt, bannerUrl, venue, people, posterArt }
+                init(from decoder: Decoder) throws {
+                    let container = try decoder.container(keyedBy: CodingKeys.self)
+                    name = try container.decodeIfPresent(String.self, forKey: .name)
+                    startAt = try container.decodeIfPresent(String.self, forKey: .startAt)
+                    bannerUrl = try container.decodeIfPresent(String.self, forKey: .bannerUrl)
+                    venue = try container.decodeIfPresent(EventPlace.self, forKey: .venue)
+                    people = try container.decodeIfPresent(People.self, forKey: .people)
+                    posterArt = try container.decode([SharePack.Art].self, forKey: .posterArt)
+                    photos = (try? container.decodeIfPresent(Place.self, forKey: .venue))?.venue?.screenBackdrops ?? []
+                }
             }
             struct Events: Decodable, Sendable { let event: Event? }
             let shareLink: Link?
@@ -126,7 +206,9 @@ extension TalentManagementClient {
         let zone = event.venue?.coverTimeZone.flatMap(TimeZone.init(identifier:)) ?? .current
         return SharePack(link: response.shareLink.flatMap { URL(string: $0.url) }, title: event.name ?? "Tonight",
                          when: Self.posterDate(event.startAt, zone: zone), place: event.venue?.name ?? "",
-                         performers: event.people?.lineup.nodes ?? [], art: Self.ready(event.posterArt), bannerUrl: event.bannerUrl)
+                         performers: event.people?.lineup.nodes ?? [], art: Self.ready(event.posterArt), bannerUrl: event.bannerUrl,
+                         subjectType: "EVENT", subjectID: id, venuePhotos: event.photos,
+                         pending: event.posterArt.filter(\.isGenerating))
     }
 
     public func personShare(id: String) async throws -> SharePack? {
@@ -136,9 +218,23 @@ extension TalentManagementClient {
                 let id: String
                 let name: String?
                 let posterCutoutUrl: String?
+                let cutouts: [String]
                 let bannerUrl: String?
                 let members: [SharePack.Performer]
                 let posterArt: [SharePack.Art]
+
+                private enum CodingKeys: String, CodingKey { case bannerUrl, members, posterArt }
+                init(from decoder: Decoder) throws {
+                    let container = try decoder.container(keyedBy: CodingKeys.self)
+                    let me = try SharePack.Performer(from: decoder)
+                    id = me.id
+                    name = me.name
+                    posterCutoutUrl = me.posterCutoutUrl
+                    cutouts = me.cutouts
+                    bannerUrl = try container.decodeIfPresent(String.self, forKey: .bannerUrl)
+                    members = try container.decodeIfPresent([SharePack.Performer].self, forKey: .members) ?? []
+                    posterArt = try container.decode([SharePack.Art].self, forKey: .posterArt)
+                }
             }
             struct People: Decodable, Sendable { let person: Person? }
             let shareLink: Link?
@@ -147,15 +243,104 @@ extension TalentManagementClient {
         let response = try await session.graphQL(Self.personShareQuery, variables: ["id": .string(id), "path": .string("/people/\(id)")],
                                                 as: Response.self)
         guard let person = response.people.person else { return nil }
+        // Their home venue's photos: its own query, since `venues` is an audience mixin a server may not have.
+        let photos = (try? await homeVenueBackdrops(personID: id)) ?? []
         // A troupe stands as its members; a performer as themselves.
         let performers = person.members.isEmpty
-            ? [SharePack.Performer(id: person.id, name: person.name, posterCutoutUrl: person.posterCutoutUrl)]
+            ? [SharePack.Performer(id: person.id, name: person.name, posterCutoutUrl: person.posterCutoutUrl, cutouts: person.cutouts)]
             : person.members
         return SharePack(link: response.shareLink.flatMap { URL(string: $0.url) }, title: person.name ?? "", when: "", place: "",
-                         performers: performers, art: Self.ready(person.posterArt), bannerUrl: person.bannerUrl)
+                         performers: performers, art: Self.ready(person.posterArt), bannerUrl: person.bannerUrl,
+                         subjectType: "PERSON", subjectID: id, venuePhotos: photos, pending: person.posterArt.filter(\.isGenerating))
     }
 
     private static func ready(_ art: [SharePack.Art]) -> [SharePack.Art] { art.filter { $0.status == "READY" } }
+
+    // MARK: Poster studio
+
+    /// The performer's home venue's screen backdrops (`Person.venues.home.screenBackdrops`), or none.
+    func homeVenueBackdrops(personID: String) async throws -> [ScreenBackdrop] {
+        struct Response: Decodable, Sendable {
+            struct Home: Decodable, Sendable { let screenBackdrops: [ScreenBackdrop] }
+            struct Venues: Decodable, Sendable { let home: Home? }
+            struct Person: Decodable, Sendable { let venues: Venues? }
+            struct People: Decodable, Sendable { let person: Person? }
+            let people: People
+        }
+        let query = "query BackstageHomeVenuePhotos($id: ID!) { people { person(id: $id) { id venues { home { id \(Self.backdropFields) } } } } }"
+        return try await session.graphQL(query, variables: ["id": .string(personID)], as: Response.self)
+            .people.person?.venues?.home?.screenBackdrops ?? []
+    }
+
+    static let generateBackgroundMutation = """
+        mutation BackstageGeneratePosterBackground($type: PosterSubjectType!, $id: ID!, $orientation: PosterOrientation, $hint: String) {
+          generatePosterBackground(input: { subjectType: $type, subjectId: $id, orientation: $orientation, hint: $hint }) {
+            posterArt { id kind status orientation url artistName error }
+          }
+        }
+        """
+
+    static let addArtworkMutation = """
+        mutation BackstageAddPosterArtwork($type: PosterSubjectType!, $id: ID!, $photo: String!, $artistName: String, $width: Int, $height: Int) {
+          addPosterArtwork(input: { subjectType: $type, subjectId: $id, photo: $photo, artistName: $artistName, width: $width, height: $height }) {
+            posterArt { id kind status orientation url artistName error }
+          }
+        }
+        """
+
+    /// Asks the image model for a new text-free background for the event or performer (`subjectType` EVENT or
+    /// PERSON), in `orientation` (PORTRAIT, LANDSCAPE or SQUARE). It answers GENERATING at once: poll
+    /// ``posterArt(subjectType:id:)`` until it's READY or FAILED (up to a minute). Only whoever may change the listing
+    /// may ask; the API refuses with a message when the audience hasn't linked an image model.
+    public func generatePosterBackground(subjectType: String, id: String, orientation: String = "PORTRAIT",
+                                         hint: String? = nil) async throws -> SharePack.Art? {
+        struct Response: Decodable, Sendable {
+            struct Payload: Decodable, Sendable { let posterArt: SharePack.Art? }
+            let generatePosterBackground: Payload?
+        }
+        var variables: [String: GraphQLValue] = ["type": .string(subjectType), "id": .string(id), "orientation": .string(orientation)]
+        if let hint = hint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty { variables["hint"] = .string(hint) }
+        return try await session.graphQL(Self.generateBackgroundMutation, variables: variables, as: Response.self)
+            .generatePosterBackground?.posterArt
+    }
+
+    /// Adds the performer's own finished poster (an artist's, or one they made) as the listing's commissioned poster:
+    /// it takes over from the drawn one wherever it shows. `photo` is an https URL or a `data:` URI.
+    public func addPosterArtwork(subjectType: String, id: String, photo: String, artistName: String? = nil,
+                                 width: Int? = nil, height: Int? = nil) async throws -> SharePack.Art? {
+        struct Response: Decodable, Sendable {
+            struct Payload: Decodable, Sendable { let posterArt: SharePack.Art? }
+            let addPosterArtwork: Payload?
+        }
+        var variables: [String: GraphQLValue] = ["type": .string(subjectType), "id": .string(id), "photo": .string(photo)]
+        if let artistName = artistName?.trimmingCharacters(in: .whitespacesAndNewlines), !artistName.isEmpty {
+            variables["artistName"] = .string(artistName)
+        }
+        if let width { variables["width"] = .int(width) }
+        if let height { variables["height"] = .int(height) }
+        return try await session.graphQL(Self.addArtworkMutation, variables: variables, as: Response.self).addPosterArtwork?.posterArt
+    }
+
+    /// All of the event's or performer's poster art, newest first, generating and failed ones too: what the studio
+    /// polls while a background is being made.
+    public func posterArt(subjectType: String, id: String) async throws -> [SharePack.Art] {
+        if subjectType == "PERSON" {
+            struct Response: Decodable, Sendable {
+                struct Person: Decodable, Sendable { let posterArt: [SharePack.Art] }
+                struct People: Decodable, Sendable { let person: Person? }
+                let people: People
+            }
+            let query = "query BackstagePersonPosterArt($id: ID!) { people { person(id: $id) { id \(Self.shareArtFields) } } }"
+            return try await session.graphQL(query, variables: ["id": .string(id)], as: Response.self).people.person?.posterArt ?? []
+        }
+        struct Response: Decodable, Sendable {
+            struct Event: Decodable, Sendable { let posterArt: [SharePack.Art] }
+            struct Events: Decodable, Sendable { let event: Event? }
+            let events: Events
+        }
+        let query = "query BackstageEventPosterArt($id: ID!) { events { event(id: $id) { id \(Self.shareArtFields) } } }"
+        return try await session.graphQL(query, variables: ["id": .string(id)], as: Response.self).events.event?.posterArt ?? []
+    }
 
     /// "Fri, Oct 30 · 9 PM" (or "9:30 PM") in `zone`.
     static func posterDate(_ iso: String?, zone: TimeZone) -> String {

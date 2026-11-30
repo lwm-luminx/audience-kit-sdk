@@ -43,3 +43,61 @@ private func backstage(_ stub: Stub) -> TalentManagementClient {
     #expect(pack.link == nil)
     #expect(pack.caption() == "The Coven\nwith Jinx")
 }
+
+@Test func theStudioGetsEveryUsableHeadshotTheVenuesPhotosAndWhatsStillGenerating() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"""
+        {"data":{"shareLink":null,
+         "events":{"event":{"id":"e1","name":"Drag Bingo","startAt":"2026-10-31T04:00:00Z","bannerUrl":null,
+          "venue":{"name":"PAX","venue":{"id":"v1","tickets":null,"screenBackdrops":[
+            {"url":"https://cdn/bar.jpg","source":"banner","hasText":false,"focalPoint":{"x":0.4,"y":0.3},"faces":[]},
+            {"url":"https://cdn/flyer.jpg","source":"instagram","hasText":true,"focalPoint":null,"faces":[]},
+            {"url":"https://cdn/stage.jpg","source":"google","hasText":null,"focalPoint":null,"faces":[]}]}},
+          "people":{"lineup":{"nodes":[
+            {"id":"p1","name":"Anya","posterCutoutUrl":"https://cdn/a1.png","headshots":[
+              {"usable":true,"cutoutUrl":"https://cdn/a1.png"},{"usable":false,"cutoutUrl":"https://cdn/a2.png"},
+              {"usable":true,"cutoutUrl":"https://cdn/a3.png"}]},
+            {"id":"p2","name":"Darcy","posterCutoutUrl":"https://cdn/d1.png","headshots":[]}]}},
+          "posterArt":[{"id":"g1","kind":"BACKGROUND","status":"GENERATING","orientation":"PORTRAIT","url":null,"artistName":null,"error":null}]}}}}
+        """#) }
+    let pack = try #require(try await backstage(stub).eventShare(id: "e1"))
+    #expect(pack.subjectType == "EVENT")
+    #expect(pack.subjectID == "e1")
+    #expect(pack.performers[0].cutouts == ["https://cdn/a1.png", "https://cdn/a3.png"])
+    #expect(pack.performers[1].cutouts == ["https://cdn/d1.png"])
+    #expect(pack.venuePhotos.map(\.url) == ["https://cdn/bar.jpg", "https://cdn/stage.jpg"])
+    #expect(pack.venuePhotos.first?.focus.focalPoint?.x == 0.4)
+    #expect(pack.art.isEmpty)
+    #expect(pack.pending.map(\.id) == ["g1"])
+
+    let done = pack.with(art: [SharePack.Art(id: "g1", kind: "BACKGROUND", status: "READY", orientation: "PORTRAIT",
+                                             url: "https://cdn/g1.png", artistName: nil)])
+    #expect(done.pending.isEmpty)
+    #expect(done.backgrounds.map(\.id) == ["g1"])
+    #expect(done.venuePhotos.count == 2)
+}
+
+@Test func generatingABackgroundAsksForTheSubjectAndShape() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"""
+        {"data":{"generatePosterBackground":{"posterArt":{"id":"g2","kind":"BACKGROUND","status":"GENERATING","orientation":"SQUARE","url":null,"artistName":null,"error":null}}}}
+        """#) }
+    let art = try #require(try await backstage(stub).generatePosterBackground(subjectType: "PERSON", id: "p1", orientation: "SQUARE", hint: "  pink neon "))
+    #expect(art.isGenerating)
+    let body = try #require(stub.requests.last).jsonBody()
+    let variables = body["variables"] as? [String: Any]
+    #expect(variables?["type"] as? String == "PERSON")
+    #expect(variables?["id"] as? String == "p1")
+    #expect(variables?["orientation"] as? String == "SQUARE")
+    #expect(variables?["hint"] as? String == "pink neon")
+    #expect((body["query"] as? String)?.contains("generatePosterBackground") == true)
+}
+
+@Test func pollingReadsAPerformersArtWithFailures() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"""
+        {"data":{"people":{"person":{"id":"p1","posterArt":[
+          {"id":"g3","kind":"BACKGROUND","status":"FAILED","orientation":"PORTRAIT","url":null,"artistName":null,"error":"Model refused"}]}}}}
+        """#) }
+    let art = try await backstage(stub).posterArt(subjectType: "PERSON", id: "p1")
+    #expect(art.first?.error == "Model refused")
+    #expect(art.first?.isReady == false)
+    #expect(art.first?.isGenerating == false)
+}

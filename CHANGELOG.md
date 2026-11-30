@@ -5,6 +5,20 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift and Kotlin: loyalty programs that keep the guest's card on their phone and tell the server nothing about them
+  (0.117.0; the API's doc/LOYALTY.md, audience_kit_api's loyalty module). `loyaltyPrograms(venueID:)` reads the punch
+  cards and discount cards a venue or its chain honors. `LoyaltyWallet` collects a stamp from the code staff show
+  (`collectStamp`), trades a full card for a reward (`claimReward`, which resends an unfinished claim unchanged) and
+  hands out the reward to show as a QR code. Stamps and rewards are RSA blind signatures (`BlindRSA`: RFC 9474
+  RSABSSA-SHA384-PSS, checked against the server's own test vectors), so the server signs tokens it can't see and
+  can't match a reward to whoever earned it; the two token calls (`LoyaltyTokenService`) carry no session, cookie or
+  SDK header. `LoyaltyProviders` is the seam to everything else: the venue's own card (`CardLoyaltyProvider`, its
+  number kept on the phone and drawn as a barcode) and vendor adapters an app registers (`LoyaltyProvider`), which
+  know the guest only by `PairwisePseudonym`, an ID that is different at every program and made from a secret that
+  never leaves the phone. Secrets go in `KeychainLoyaltyStore` (Swift) or `KeystoreLoyaltyStore` (audiencekit-android).
+  StaffKit: `VenueManagementClient.loyaltyDesk(venueID:)`, `grantLoyaltyStamp(programID:venueID:)` and
+  `redeemLoyaltyReward(code:venueID:)` for whoever works the door. The schema copies in `graphql/` are the API's as of
+  its loyalty branch.
 - Swift: Arbiter's embedding models carry their license (`EmbeddingModelSpec.license`), and `EmbeddingCatalog` offers
   only those whose license allows commercial use (`commercialLicenses`: MIT, Apache-2.0, Gemma). NVIDIA's
   Llama-Embed-Nemotron-8B (non-commercial) is gone from the list.

@@ -5,6 +5,21 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift and Kotlin: the rest of loyalty (0.123.0; audience_kit_api doc/LOYALTY.md, "Discount cards", "Claim codes",
+  "Activity tokens", "Digital tips"). `LoyaltyWallet` gains discount cards on tokens (`discountCard`,
+  `claimDiscountCard`, `renewDiscountCard`, `removeDiscountPass`), stamps for days in the app (`collectActivity`, the
+  one signed-in loyalty call, and `tradeActivity`, which has no session) and digital tips (`collectTips`, `tips`,
+  `giveTips`, `finishGift`). `LoyaltyStampCode` reads printed claim codes (`AKC1.`) and a tips code's
+  `.<count>x<cents>`. `LoyaltyKind.tips`, token kinds for cards, passes, activity and tips, `LoyaltyKey.cents`,
+  `LoyaltyProgram.cardUses`, `cardWeeks` and `activityDays`. Every request is kept until answered, so a dropped
+  connection sends it again unchanged. A card saved by an older SDK still reads.
+- Swift and Kotlin: `LoyaltyTagReader` reads a venue's NFC tap tag for a visit (CoreNFC on iOS; reader mode in
+  `audiencekit-android`, which now declares the NFC permission as not required). Neither was compiled in CI: they need
+  a Mac and an Android SDK build.
+- Swift: staff side of loyalty on `VenueManagementClient`: `loyaltyProofs`, `saveLoyaltyTapTag`,
+  `removeLoyaltyTapTag`, `loyaltyTotals`, `createLoyaltyClaimCode`, `removeLoyaltyClaimCode`, `grantLoyaltyTips` and
+  `loyaltyTipStatement`. `graphql/*.graphql` are the API's schemas as of #1196.
+- Swift: fixed a raw string in `VenueScreenLookTests` that stopped the StaffKit tests compiling.
 - Swift: board layouts and venue screen themes (audience_kit_api doc/VENUE_DISPLAYS.md, "Layouts and venue themes").
   A board entry has `layout` (`StaffBoardLayout`: Classic, Timeline, Spotlight, Custom), `chatSide` and `layoutId`,
   sent only when set so older servers still take a plain board. `venueScreenLook(venueID:displayID:)` reads the

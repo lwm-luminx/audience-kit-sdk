@@ -3866,6 +3866,13 @@ type Article implements HasCredits & HasTimestamps {
   locales: [Locale!]!
 
   """
+  When it was taken down as off the audience's article focus
+  (soapbox.articleFocus), checked automatically; null otherwise. removeArticle
+  with removed false puts it back. Admins only.
+  """
+  offTopicAt: ISO8601DateTime @requires(permissions: ["soapbox:read:*"])
+
+  """
   People it's about.
   """
   people: [Person!]!
@@ -4119,6 +4126,18 @@ type ArticleFeatureNationallyPayload {
   A unique identifier for the client performing the mutation.
   """
   clientMutationId: String
+}
+
+"""
+What an audience's Soapbox news is about (Audience.article_focus): feed items
+from its LGBTQ+ publications that are off it are kept out of its apps
+(ArticleRelevance). No focus: nothing is filtered.
+"""
+enum ArticleFocus {
+  """
+  LGBTQ+ people, culture, rights, nightlife and health (Hot Mess).
+  """
+  LGBTQ
 }
 
 """
@@ -8137,6 +8156,11 @@ type AudienceSoapboxView implements IAudienceSoapbox {
     """
     id: ID!
   ): Article
+
+  """
+  What its news is about: feed items off it are kept out (setSoapboxArticleFocus). Null: no filter.
+  """
+  articleFocus: ArticleFocus
 
   """
   Reads an article's page from any news site, as featureArticleLink would,
@@ -16995,6 +17019,11 @@ enum DisplayScreen {
   One of the venue’s slideshows: stills and videos.
   """
   SLIDESHOW
+
+  """
+  One code to request a song, and tonight's requests playing, up next and with the DJ.
+  """
+  SONG_REQUESTS
 }
 
 """
@@ -18629,6 +18658,20 @@ type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTem
   rsvp: IEventRSVP!
 
   """
+  Its safety crew as its leads see them (FestivalSafety): status, post and the
+  alert each is on. Null without a large-event pass, or for anyone but its
+  managers and its ops, safety lead and safety crew.
+  """
+  safetyRoster: [SafetyRosterEntry!] @endpoint(in: [STAFF])
+
+  """
+  The stages and areas of its venue and the venues of the events under it, for a
+  guest to say where they are and safety crew where they are posted. Empty
+  unless it has a large-event pass.
+  """
+  safetyZones: [StageZone!]!
+
+  """
   An occurrence edited on its own: changes to its series leave it alone.
   """
   seriesOverride: Boolean!
@@ -19174,6 +19217,16 @@ type EventCrewMember {
   Their role keys (ops, av, bar, safety, volunteer, vip, ...).
   """
   roles: [String!]!
+
+  """
+  Safety crew: the stage or area they are posted at.
+  """
+  safetyPostZone: StageZone
+
+  """
+  Safety crew: AVAILABLE or ON_BREAK as they set it (Event.safetyRoster reads ON_CALL).
+  """
+  safetyStatus: SafetyCrewStatus!
 
   """
   The shifts they are on, soonest first.
@@ -23627,6 +23680,16 @@ enum HeadshotCutoutStatus {
   FAILED
 
   """
+  Cut out, but too poor for a poster (cutoutError says why), so it is no longer approved until someone approves it again.
+  """
+  LOW_QUALITY
+
+  """
+  No one to cut out (a logo, a card or artwork), so it is no longer approved.
+  """
+  NO_PERSON
+
+  """
   Waiting: for the worker, or for a background-removal service to be set up.
   """
   PENDING
@@ -25121,6 +25184,11 @@ interface IAudienceSoapbox @mixin(extensionKey: "soapbox", field: "soapbox", nul
   ): Article
 
   """
+  What its news is about: feed items off it are kept out (setSoapboxArticleFocus). Null: no filter.
+  """
+  articleFocus: ArticleFocus
+
+  """
   Reads an article's page from any news site, as featureArticleLink would,
   before featuring it: what it says, the venues it names, and the article if it
   was featured here before. Nothing is saved. Admins only.
@@ -26232,6 +26300,20 @@ interface IKaraokeNight @facet(tag: "karaoke") @mixin(extensionKey: "karaoke", f
   server read one (AudienceKit: the night's karaoke signups from the chat). Null otherwise.
   """
   queue: [KaraokeQueueEntry!]
+
+  """
+  The partner's join page with AudienceKit's referral ID where it has an
+  affiliate program (KaraFun), untagged at an adult venue, for the event's
+  karaoke page to link beside its referral disclosure. Null without a session.
+  """
+  referralJoinUrl: String
+
+  """
+  Where the venue's screens (its one QR) and the staff apps send singers: the
+  event's own link with a karaoke subpath, <audience site>/events/<id>/karaoke,
+  which says how to sign up that night. Null when the event has no audience site.
+  """
+  scanUrl: String
 
   """
   The partner's session singers join that night, e.g. a KaraFun remote code: the night's own, else its venue's standing one.
@@ -27600,6 +27682,23 @@ interface IVenueCover @mixin(extensionKey: "cover", field: "cover", null: false,
 }
 
 """
+A free prize drawing for the people at a venue tonight (doc/ROOM_DRAWINGS.md):
+staff open and draw it from Velvet, guests enter from Hot Mess, and the venue's
+screens show it.
+"""
+interface IVenueDrawing @mixin(extensionKey: "trivia", field: "drawing", null: false, on: ["Venue"]) {
+  """
+  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
+  """
+  current: RoomDrawing
+
+  """
+  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
+  """
+  showing: RoomDrawing
+}
+
+"""
 A venue's events.
 """
 interface IVenueEvents @mixin(extensionKey: "events", field: "events", null: false, on: ["Venue"]) {
@@ -27723,9 +27822,19 @@ interface IVenueLoyalty @facet(tag: "loyalty") @mixin(extensionKey: "loyalty", f
   canGiveStamps: Boolean!
 
   """
+  Whether it has a presence beacon on record, so a beacon frame can earn a visit here.
+  """
+  hasBeacon: Boolean!
+
+  """
   The programs it honors now.
   """
   programs: [LoyaltyProgram!]!
+
+  """
+  The tap tags on its bar. Admins and its listing managers only.
+  """
+  tapTags: [LoyaltyTapTag!]! @requires(permissions: ["loyalty:write:mine"])
 }
 
 """
@@ -28798,6 +28907,20 @@ type KaraokeNightView implements IKaraokeNight {
   server read one (AudienceKit: the night's karaoke signups from the chat). Null otherwise.
   """
   queue: [KaraokeQueueEntry!]
+
+  """
+  The partner's join page with AudienceKit's referral ID where it has an
+  affiliate program (KaraFun), untagged at an adult venue, for the event's
+  karaoke page to link beside its referral disclosure. Null without a session.
+  """
+  referralJoinUrl: String
+
+  """
+  Where the venue's screens (its one QR) and the staff apps send singers: the
+  event's own link with a karaoke subpath, <audience site>/events/<id>/karaoke,
+  which says how to sign up that night. Null when the event has no audience site.
+  """
+  scanUrl: String
 
   """
   The partner's session singers join that night, e.g. a KaraFun remote code: the night's own, else its venue's standing one.
@@ -32283,10 +32406,172 @@ type LocationReportPayload {
 }
 
 """
+Autogenerated input type of LoyaltyActivitySign
+"""
+input LoyaltyActivitySignInput {
+  """
+  Base64 of the blinded token.
+  """
+  blinded: String!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The program.
+  """
+  programId: ID!
+}
+
+"""
+Autogenerated return type of LoyaltyActivitySign.
+"""
+type LoyaltyActivitySignPayload {
+  """
+  Base64 of the blind signature.
+  """
+  blindSignature: String!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The key that signed it.
+  """
+  keyId: ID!
+}
+
+"""
+A code a venue prints or posts that gives a stamp or a discount card
+(doc/LOYALTY.md, "Claim codes"). The code itself is shown once, when it is made.
+Nothing says who used it.
+"""
+type LoyaltyClaimCode {
+  """
+  How many times it has been used.
+  """
+  claims: Int!
+
+  """
+  When it was made.
+  """
+  createdAt: ISO8601DateTime!
+
+  """
+  When it stops working, if ever.
+  """
+  expiresAt: ISO8601DateTime
+
+  """
+  The ID of the code.
+  """
+  id: ID!
+
+  """
+  What it is for, e.g. Pride flyer.
+  """
+  label: String
+
+  """
+  How many times it can be used in all.
+  """
+  maxClaims: Int!
+}
+
+"""
+Autogenerated input type of LoyaltyClaimCodeCreate
+"""
+input LoyaltyClaimCodeCreateInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  When it stops working.
+  """
+  expiresAt: ISO8601DateTime
+
+  """
+  What it is for.
+  """
+  label: String
+
+  """
+  How many times it can be used in all, 1 to 10000.
+  """
+  maxClaims: Int!
+
+  """
+  The program.
+  """
+  programId: ID!
+}
+
+"""
+Autogenerated return type of LoyaltyClaimCodeCreate.
+"""
+type LoyaltyClaimCodeCreatePayload {
+  """
+  The code, as it is kept.
+  """
+  claimCode: LoyaltyClaimCode!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  What to print or show as a QR code. Shown this once.
+  """
+  code: String!
+}
+
+"""
+Autogenerated input type of LoyaltyClaimCodeRemove
+"""
+input LoyaltyClaimCodeRemoveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The code.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of LoyaltyClaimCodeRemove.
+"""
+type LoyaltyClaimCodeRemovePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The ID of the code removed.
+  """
+  id: ID!
+}
+
+"""
 A loyalty program's public key for one kind of token (RSA 2048, RFC 9474
 RSABSSA-SHA384-PSS-Deterministic). Apps blind against it and check what they get back.
 """
 type LoyaltyKey {
+  """
+  For a tip key, what each of its tokens is worth, in cents.
+  """
+  cents: Int
+
   """
   Its tokens are honored until then.
   """
@@ -32326,6 +32611,11 @@ enum LoyaltyKind {
   So many stamps earn a reward.
   """
   PUNCH_CARD
+
+  """
+  Digital tips: bought at the bar, given to a performer, settled by the venue.
+  """
+  TIPS
 }
 
 """
@@ -32339,9 +32629,29 @@ type LoyaltyProgram {
   active: Boolean!
 
   """
+  Days of using the app that trade for one stamp; null when it doesn't give stamps for that.
+  """
+  activityDays: Int
+
+  """
   For the CARD provider, how the apps draw the card's number: code128, code39, ean13, qr, pdf417 or text.
   """
   barcodeFormat: String
+
+  """
+  For a discount card on tokens, the single-use passes in each period's batch.
+  """
+  cardUses: Int
+
+  """
+  For a discount card on tokens, how many weeks a batch is for.
+  """
+  cardWeeks: Int
+
+  """
+  Its claim codes. Admins and its listing managers only.
+  """
+  claimCodes: [LoyaltyClaimCode!]! @requires(permissions: ["loyalty:write:mine"])
 
   """
   The ID of the program.
@@ -32354,7 +32664,7 @@ type LoyaltyProgram {
   keys: [LoyaltyKey!]!
 
   """
-  A punch card or a discount card.
+  A punch card, a discount card or digital tips.
   """
   kind: LoyaltyKind!
 
@@ -32389,7 +32699,7 @@ type LoyaltyProgram {
   regularWindowWeeks: Int
 
   """
-  What a full card earns, e.g. A free well drink.
+  What a full card earns, e.g. A free well drink; for a discount card, the discount.
   """
   reward: String
 
@@ -32402,6 +32712,36 @@ type LoyaltyProgram {
   The venue's small print.
   """
   terms: String
+
+  """
+  For TIPS, what one venue owes its performers and what its staff sold. Admins and its listing managers only.
+  """
+  tipStatement(
+    """
+    The first day. Defaults to today.
+    """
+    from: ISO8601Date
+
+    """
+    The last day, at most 31 days. Defaults to from.
+    """
+    to: ISO8601Date
+
+    """
+    The venue.
+    """
+    venueId: ID!
+  ): LoyaltyTipStatement @requires(permissions: ["loyalty:write:mine"])
+
+  """
+  How much it was used lately: counts only. Admins and its listing managers only.
+  """
+  totals(
+    """
+    Days to count, ending today (1 to 366).
+    """
+    days: Int = 30
+  ): LoyaltyTotals @requires(permissions: ["loyalty:write:mine"])
 
   """
   For the EXTERNAL provider, the vendor's page for this program.
@@ -32429,9 +32769,24 @@ input LoyaltyProgramSaveInput {
   active: Boolean
 
   """
+  Days of using the app (2 to 31) that trade for one stamp. 0 stops giving stamps for that.
+  """
+  activityDays: Int
+
+  """
   CARD: how the card's number is drawn.
   """
   barcodeFormat: String
+
+  """
+  DISCOUNT_CARD: single-use passes in each period's batch, 1 to 31. Defaults to 8.
+  """
+  cardUses: Int
+
+  """
+  DISCOUNT_CARD: weeks a batch is for, 1 to 13. Defaults to 4.
+  """
+  cardWeeks: Int
 
   """
   A unique identifier for the client performing the mutation.
@@ -32444,7 +32799,7 @@ input LoyaltyProgramSaveInput {
   id: ID
 
   """
-  Defaults to PUNCH_CARD.
+  Defaults to PUNCH_CARD. TIPS is for admins to set up.
   """
   kind: LoyaltyKind
 
@@ -32670,9 +33025,241 @@ type LoyaltyStampGrantPayload {
 }
 
 """
+A tap tag on a venue's bar (doc/LOYALTY.md, "Countersigns"): one touch earns one visit. Its keys are never read back.
+"""
+type LoyaltyTapTag {
+  """
+  The ID of the tag.
+  """
+  id: ID!
+
+  """
+  Where it is, e.g. Front bar.
+  """
+  label: String
+
+  """
+  The tag's own tap counter at the last tap taken.
+  """
+  taps: Int!
+
+  """
+  The tag's 7-byte UID, hex.
+  """
+  uid: String!
+}
+
+"""
+Autogenerated input type of LoyaltyTapTagRemove
+"""
+input LoyaltyTapTagRemoveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The tag.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of LoyaltyTapTagRemove.
+"""
+type LoyaltyTapTagRemovePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The ID of the tag removed.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated input type of LoyaltyTapTagSave
+"""
+input LoyaltyTapTagSaveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The AES-128 key its tap codes are signed under, 32 hex characters.
+  """
+  fileKey: String
+
+  """
+  The tag to change; left out, a new one.
+  """
+  id: ID
+
+  """
+  Where it is, e.g. Front bar.
+  """
+  label: String
+
+  """
+  The AES-128 key its UID and counter are sealed under, 32 hex characters.
+  """
+  metaKey: String
+
+  """
+  The tag's 7-byte UID, 14 hex characters.
+  """
+  uid: String
+
+  """
+  The venue it is in. Required for a new one.
+  """
+  venueId: ID
+}
+
+"""
+Autogenerated return type of LoyaltyTapTagSave.
+"""
+type LoyaltyTapTagSavePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The tag, after the change.
+  """
+  tag: LoyaltyTapTag!
+}
+
+"""
+One line of a tip statement: a performer's tips, or one staff member's sales.
+"""
+type LoyaltyTipLine {
+  """
+  What they came to, in cents.
+  """
+  cents: Int!
+
+  """
+  How many tips.
+  """
+  count: Int!
+
+  """
+  The performer the tips were given to.
+  """
+  person: Person
+
+  """
+  The staff member who sold them.
+  """
+  staff: User
+}
+
+"""
+Digital tips at one venue over some days (doc/LOYALTY.md, "Digital tips"): what
+the venue owes each performer, and what each staff member sold, to check against
+the till. Nothing in it says who tipped.
+"""
+type LoyaltyTipStatement {
+  """
+  The first day counted.
+  """
+  from: ISO8601Date!
+
+  """
+  Tips given, by performer.
+  """
+  given: [LoyaltyTipLine!]!
+
+  """
+  All tips given, in cents: what the venue owes.
+  """
+  givenCents: Int!
+
+  """
+  Tips sold and collected, by staff member.
+  """
+  sold: [LoyaltyTipLine!]!
+
+  """
+  All tips sold, in cents: what the till should hold.
+  """
+  soldCents: Int!
+
+  """
+  The last day counted.
+  """
+  to: ISO8601Date!
+}
+
+"""
+Autogenerated input type of LoyaltyTipsGrant
+"""
+input LoyaltyTipsGrantInput {
+  """
+  What each tip is worth: 100, 500 or 2000.
+  """
+  cents: Int!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  How many tips, 1 to 100.
+  """
+  count: Int!
+
+  """
+  The tips program.
+  """
+  programId: ID!
+
+  """
+  The venue selling them.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of LoyaltyTipsGrant.
+"""
+type LoyaltyTipsGrantPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  What to show as a QR code. Good once, for two minutes.
+  """
+  code: String!
+
+  """
+  When the code runs out.
+  """
+  expiresAt: ISO8601DateTime!
+}
+
+"""
 What a loyalty key signs.
 """
 enum LoyaltyTokenKind {
+  """
+  One day of using the app. Enough of them trade for a stamp.
+  """
+  ACTIVITY
+
+  """
+  A discount card, as of one period. Traded for the next period's card and passes.
+  """
+  CARD
+
   """
   A regular's pass, shown to staff. Works once.
   """
@@ -32684,15 +33271,83 @@ enum LoyaltyTokenKind {
   REWARD
 
   """
+  A discount card's pass, shown to staff for the discount. Works once.
+  """
+  SHOW
+
+  """
   One stamp on a punch card.
   """
   STAMP
+
+  """
+  A $1 tip, to give to a performer.
+  """
+  TIP_100
+
+  """
+  A $20 tip.
+  """
+  TIP_2000
+
+  """
+  A $5 tip.
+  """
+  TIP_500
 
   """
   One visit, earned by hearing the venue's presence beacon. The key changes
   every week, and visits in enough different weeks make a regular.
   """
   VISIT
+}
+
+"""
+How much a loyalty program was used over some days: counts only, from the staff
+grants and the spent-token digests the server already keeps (doc/LOYALTY.md).
+There is no guest in any of them, so nothing here can say who, or how many
+different people.
+"""
+type LoyaltyTotals {
+  """
+  Discount cards traded for a new period.
+  """
+  cardsRenewed: Int!
+
+  """
+  The days counted, ending today.
+  """
+  days: Int!
+
+  """
+  Discount cards' passes staff scanned.
+  """
+  discountsGiven: Int!
+
+  """
+  Regulars' passes staff scanned.
+  """
+  passesScanned: Int!
+
+  """
+  Times visits were traded for passes.
+  """
+  regularTrades: Int!
+
+  """
+  Full cards traded for a reward.
+  """
+  rewardsClaimed: Int!
+
+  """
+  Rewards staff scanned.
+  """
+  rewardsRedeemed: Int!
+
+  """
+  Codes staff showed that a guest collected: stamps, or cards on a discount card program.
+  """
+  stampsGiven: Int!
 }
 
 """
@@ -36408,56 +37063,6 @@ Changes supported by the audience API.
 """
 type Mutation {
   """
-  Closes a drawing: the screens move on and its entries are deleted. The winner is kept.
-  """
-  closeRoomDrawing(
-    """
-    Parameters for RoomDrawingClose
-    """
-    input: RoomDrawingCloseInput!
-  ): RoomDrawingClosePayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
-
-  """
-  Draws the winner at random from everyone entered; the venue's screens show them by first name and last initial and their phone gets a push. Drawing again picks someone not drawn yet, for a prize nobody came to claim.
-  """
-  drawRoomDrawing(
-    """
-    Parameters for RoomDrawingDraw
-    """
-    input: RoomDrawingDrawInput!
-  ): RoomDrawingDrawPayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
-
-  """
-  Opens a free prize drawing at the venue, closing any still running; the venue's screens show the prize, how to enter, the count and the countdown. Guests enter from Hot Mess while they are there.
-  """
-  openRoomDrawing(
-    """
-    Parameters for RoomDrawingOpen
-    """
-    input: RoomDrawingOpenInput!
-  ): RoomDrawingOpenPayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
-
-  """
-  Changes the prize, how to claim it or the draw time of a drawing that has not closed.
-  """
-  updateRoomDrawing(
-    """
-    Parameters for RoomDrawingUpdate
-    """
-    input: RoomDrawingUpdateInput!
-  ): RoomDrawingUpdatePayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
-
-  """
-  Enters the room drawing at the venue you are at: free, no purchase needed, one entry each. Set leave to take your entry back while it is open.
-  """
-  enterRoomDrawing(
-    """
-    Parameters for RoomDrawingEnter
-    """
-    input: RoomDrawingEnterInput!
-  ): RoomDrawingEnterPayload @requires(permissions: ["trivia:write:self"])
-
-  """
   Accepts your pairing's topic. Once both of you accept, each sees who to look for.
   """
   acceptPairUp(
@@ -36703,6 +37308,16 @@ type Mutation {
   ): VenueDevicePairingApprovePayload @requires(permissions: ["venues:admin:mine", "venues:admin:venue"])
 
   """
+  Says whoever is on a safety alert is with the guest now. A staff-only line records it.
+  """
+  arriveAtSafetyAlert(
+    """
+    Parameters for SafetyAlertArrive
+    """
+    input: SafetyAlertArriveInput!
+  ): SafetyAlertArrivePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
   Puts someone on the event's crew on a shift, or takes them off it (volunteer
   mode, doc/EVENT_PASSES.md). The organizer may put anyone on the crew on any
   shift, over its count.
@@ -36713,6 +37328,18 @@ type Mutation {
     """
     input: CrewShiftAssignInput!
   ): CrewShiftAssignPayload @requires(permissions: ["events:write:mine", "events:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
+  Sends one of the event's safety crew to a safety alert: they're pushed and
+  pick it up themselves. The venue's staff, or a lead (the event's managers, its
+  ops or safety_lead crew).
+  """
+  assignSafetyAlert(
+    """
+    Parameters for SafetyAlertAssign
+    """
+    input: SafetyAlertAssignInput!
+  ): SafetyAlertAssignPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew", "events:write:self"]) @endpoint(in: [STAFF])
 
   """
   Stripe's Customer Portal for an audience bought on audiencekit.com/build: its
@@ -36991,6 +37618,16 @@ type Mutation {
     """
     input: PickupOrderCloseInput!
   ): PickupOrderClosePayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue", "venues:read:venue"]) @endpoint(in: [STAFF])
+
+  """
+  Closes a drawing: the screens move on and its entries are deleted. The winner is kept.
+  """
+  closeRoomDrawing(
+    """
+    Parameters for RoomDrawingClose
+    """
+    input: RoomDrawingCloseInput!
+  ): RoomDrawingClosePayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
 
   """
   Closes a safety alert at your venue, with how it went. The guest is told it
@@ -37452,6 +38089,18 @@ type Mutation {
     """
     input: LocaleCreateInput!
   ): LocaleCreatePayload @requires(permissions: ["locales:write:*"])
+
+  """
+  Makes a claim code for a loyalty program: each use gives one stamp, or on a
+  discount card program one card. Nobody is identified, so one guest can use it
+  more than once: set maxClaims to what the venue is willing to give away.
+  """
+  createLoyaltyClaimCode(
+    """
+    Parameters for LoyaltyClaimCodeCreate
+    """
+    input: LoyaltyClaimCodeCreateInput!
+  ): LoyaltyClaimCodeCreatePayload @requires(permissions: ["loyalty:write:mine"])
 
   """
   Makes a QR invite that onboards one person into Velvet (a venue) or Backstage
@@ -38221,6 +38870,18 @@ type Mutation {
   ): BingoNumberDrawPayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
 
   """
+  Draws the winner at random from everyone entered; the venue's screens show
+  them by first name and last initial and their phone gets a push. Drawing again
+  picks someone not drawn yet, for a prize nobody came to claim.
+  """
+  drawRoomDrawing(
+    """
+    Parameters for RoomDrawingDraw
+    """
+    input: RoomDrawingDrawInput!
+  ): RoomDrawingDrawPayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
+
+  """
   Lets a publication sell ads on its own articles and page in the audience's
   apps, or stops it (its ads stop showing but stay on file). The audience's
   admins (and AudienceKit, for the publisher plan).
@@ -38297,6 +38958,17 @@ type Mutation {
     """
     input: StaffLiveActivityEndInput!
   ): StaffLiveActivityEndPayload @requires(permissions: ["people:write:mine", "people:write:my_troupes", "events:write:venue"]) @endpoint(in: [STAFF])
+
+  """
+  Enters the room drawing at the venue you are at: free, no purchase needed, one
+  entry each. Set leave to take your entry back while it is open.
+  """
+  enterRoomDrawing(
+    """
+    Parameters for RoomDrawingEnter
+    """
+    input: RoomDrawingEnterInput!
+  ): RoomDrawingEnterPayload @requires(permissions: ["trivia:write:self"])
 
   """
   Sends a report to AudienceKit's child safety team as suspected child sexual
@@ -38408,9 +39080,10 @@ type Mutation {
   ): EventAccessGrantPayload @requires(permissions: ["events:write:mine", "events:write:my_troupes", "events:write:venue"]) @endpoint(in: [STAFF])
 
   """
-  Gives one stamp on a venue's loyalty program: a one-time code for staff to
-  show, which the guest's app trades for a stamp only their phone holds
-  (doc/LOYALTY.md). It records who gave it, never who got it.
+  Gives one stamp on a venue's loyalty program (or, on a discount card program,
+  one card): a one-time code for staff to show, which the guest's app trades for
+  a stamp or card only their phone holds (doc/LOYALTY.md). It records who gave
+  it, never who got it.
   """
   grantLoyaltyStamp(
     """
@@ -38418,6 +39091,20 @@ type Mutation {
     """
     input: LoyaltyStampGrantInput!
   ): LoyaltyStampGrantPayload @requires(permissions: ["loyalty:write:door", "loyalty:write:venue"])
+
+  """
+  Sells digital tips at a venue (doc/LOYALTY.md, "Digital tips"): once the guest
+  has paid the bar, a one-time code for staff to show, which the guest's app
+  trades for that many tip tokens to give to performers. It records who sold
+  them and for how much, never who bought them. The venue holds the money and
+  pays the performers.
+  """
+  grantLoyaltyTips(
+    """
+    Parameters for LoyaltyTipsGrant
+    """
+    input: LoyaltyTipsGrantInput!
+  ): LoyaltyTipsGrantPayload @requires(permissions: ["loyalty:write:door", "loyalty:write:venue"])
 
   """
   Grants access on a subject (Venue, Person, Locale) to a user with an action (admin, write, read).
@@ -38939,6 +39626,18 @@ type Mutation {
   ): RoomTrackNudgePayload @requires(permissions: ["rooms:write:member"])
 
   """
+  Opens a free prize drawing at the venue, closing any still running; the
+  venue's screens show the prize, how to enter, the count and the countdown.
+  Guests enter from Hot Mess while they are there.
+  """
+  openRoomDrawing(
+    """
+    Parameters for RoomDrawingOpen
+    """
+    input: RoomDrawingOpenInput!
+  ): RoomDrawingOpenPayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
+
+  """
   Puts the next trivia item to the room, from the trivia segment on now
   (revealing any round still open). For a host segment; a room segment opens its own.
   """
@@ -39307,6 +40006,18 @@ type Mutation {
   ): EventPassReleasePayload @requires(permissions: ["users:write:self", "people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
 
   """
+  Hands off a picked-up safety alert: it is open again, everyone who hears new
+  alerts hears it again, and the guest is told someone else is coming. Whoever
+  is on it, the venue's staff, or a lead of an event covering it.
+  """
+  releaseSafetyAlert(
+    """
+    Parameters for SafetyAlertRelease
+    """
+    input: SafetyAlertReleaseInput!
+  ): SafetyAlertReleasePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
   Sends your open safety alert again: staff on shift hear it again, and the venue's managers too. At most every 30 seconds.
   """
   remindSafetyAlert(
@@ -39409,6 +40120,26 @@ type Mutation {
     """
     input: LocaleGuideRemoveInput!
   ): LocaleGuideRemovePayload @requires(permissions: ["locales:write:*", "locales:admin:mine"]) @endpoint(in: [STAFF])
+
+  """
+  Stops a claim code working. Stamps and cards already claimed with it keep working.
+  """
+  removeLoyaltyClaimCode(
+    """
+    Parameters for LoyaltyClaimCodeRemove
+    """
+    input: LoyaltyClaimCodeRemoveInput!
+  ): LoyaltyClaimCodeRemovePayload @requires(permissions: ["loyalty:write:mine"])
+
+  """
+  Takes a tap tag off a venue: its taps stop earning visits. Visits already earned keep counting.
+  """
+  removeLoyaltyTapTag(
+    """
+    Parameters for LoyaltyTapTagRemove
+    """
+    input: LoyaltyTapTagRemoveInput!
+  ): LoyaltyTapTagRemovePayload @requires(permissions: ["loyalty:write:mine"])
 
   """
   Removes one of your own messages from its chat room. Everyone in the room stops seeing it at once.
@@ -39805,6 +40536,18 @@ type Mutation {
     """
     input: VenueOpenReportInput!
   ): VenueOpenReportPayload @requires(permissions: ["users:write:self"])
+
+  """
+  Asks for backup on a safety alert: crew holding the medical, security (or ops)
+  or safety role on an event covering the venue are pushed, and the venue's
+  managers hear it too. The guest isn't told.
+  """
+  requestSafetyAlertBackup(
+    """
+    Parameters for SafetyAlertBackupRequest
+    """
+    input: SafetyAlertBackupRequestInput!
+  ): SafetyAlertBackupRequestPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Asks for a song, or signs up to sing one, in a venue's chat room. Everyone in
@@ -40212,6 +40955,18 @@ type Mutation {
   ): LoyaltyProgramSavePayload @requires(permissions: ["loyalty:write:mine"])
 
   """
+  Registers a tap tag for a venue, or changes one (with id): an NTAG 424 DNA
+  whose taps earn visits. The two keys are the ones written to the tag when it
+  was set up; they are stored encrypted and never read back.
+  """
+  saveLoyaltyTapTag(
+    """
+    Parameters for LoyaltyTapTagSave
+    """
+    input: LoyaltyTapTagSaveInput!
+  ): LoyaltyTapTagSavePayload @requires(permissions: ["loyalty:write:mine"])
+
+  """
   Adds a song from one of the audience's media titles to its clips, or changes one.
   """
   saveMediaClip(
@@ -40440,11 +41195,11 @@ type Mutation {
   ): VenueMusicLicenseSavePayload @requires(permissions: ["venues:write:mine", "venues:write:venue"])
 
   """
-  Makes one of a venue's own board layouts (venueId), or changes one (id): blocks
-  on a grid, at most one CODE block (one QR code per screen). Fields left out
-  stay; a new layout with no blocks starts as the lineup beside the chat. Screens
-  drawing it follow within a second. Use it on a screen or group with a board
-  entry of layout CUSTOM and this layoutId.
+  Makes one of a venue's own board layouts (venueId), or changes one (id):
+  blocks on a grid, at most one CODE block (one QR code per screen). Fields left
+  out stay; a new layout with no blocks starts as the lineup beside the chat.
+  Screens drawing it follow within a second. Use it on a screen or group with a
+  board entry of layout CUSTOM and this layoutId.
   """
   saveVenueScreenLayout(
     """
@@ -40454,10 +41209,10 @@ type Mutation {
   ): VenueScreenLayoutSavePayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue", "venues:read:venue"]) @endpoint(in: [STAFF])
 
   """
-  Sets how a venue's screens look: accent colours, background and text colours, a
-  type style, a logo and its corner, and an overlay laid over boards. Fields left
-  out stay; an empty string clears a colour, the logo or the overlay (back to the
-  usual look). Every screen at the venue follows within a second.
+  Sets how a venue's screens look: accent colours, background and text colours,
+  a type style, a logo and its corner, and an overlay laid over boards. Fields
+  left out stay; an empty string clears a colour, the logo or the overlay (back
+  to the usual look). Every screen at the venue follows within a second.
   """
   saveVenueScreenTheme(
     """
@@ -41027,6 +41782,17 @@ type Mutation {
   ): RoomTrackNeededSetPayload @requires(permissions: ["rooms:write:member"])
 
   """
+  Sets your status on an event's safety crew (available or on a break) and the
+  stage or area you're posted at. Left-out arguments keep what you had.
+  """
+  setSafetyCrewStatus(
+    """
+    Parameters for SafetyCrewStatusSet
+    """
+    input: SafetyCrewStatusSetInput!
+  ): SafetyCrewStatusSetPayload @requires(permissions: ["events:write:self"]) @endpoint(in: [STAFF])
+
+  """
   Goes on or off duty as a safety responder, and sets when you are pushed. Off
   duty you are never pushed, though you can still look.
   """
@@ -41072,6 +41838,19 @@ type Mutation {
     """
     input: ShowNightPlanSetInput!
   ): ShowNightPlanSetPayload @requires(permissions: ["people:write:mine", "people:write:my_troupes"]) @endpoint(in: [STAFF])
+
+  """
+  Sets what the audience's Soapbox news is about (soapbox.articleFocus): new
+  feed items from its publications that are off it are kept out of its apps,
+  checked automatically. Articles already in its news are checked by the
+  check_article_relevance maintenance operation.
+  """
+  setSoapboxArticleFocus(
+    """
+    Parameters for SoapboxArticleFocusSet
+    """
+    input: SoapboxArticleFocusSetInput!
+  ): SoapboxArticleFocusSetPayload @requires(permissions: ["soapbox:moderate:*"])
 
   """
   Sets whether Soapbox publishers sell ads on their own content in the
@@ -41193,6 +41972,18 @@ type Mutation {
   ): PairUpSharePayload @requires(permissions: ["pair_up:write:self"])
 
   """
+  Shares where you are with the staff and safety crew on site, for your open
+  safety alert. Send it again as you move. It stops, and is deleted, when the
+  alert is closed or cancelled.
+  """
+  shareSafetyAlertLocation(
+    """
+    Parameters for SafetyAlertLocationShare
+    """
+    input: SafetyAlertLocationShareInput!
+  ): SafetyAlertLocationSharePayload @requires(permissions: ["users:write:self"])
+
+  """
   Shares one of the community's resources (communityResources: a shelter, food,
   a clinic, a hotline) with the guest in a safety alert's thread, at your venue
   or one you cover as a safety responder. It reaches their chat too, and their
@@ -41261,6 +42052,19 @@ type Mutation {
     """
     input: PairUpCodeShowInput!
   ): PairUpCodeShowPayload @requires(permissions: ["pair_up:write:self"])
+
+  """
+  Signs one activity token for today, for a program that gives stamps for using
+  the app (doc/LOYALTY.md, "Activity tokens"). The app blinds the token, so the
+  server can't match it to the stamp it is later traded for. One a day: all that
+  is kept is that today was counted, until the day is over.
+  """
+  signLoyaltyActivity(
+    """
+    Parameters for LoyaltyActivitySign
+    """
+    input: LoyaltyActivitySignInput!
+  ): LoyaltyActivitySignPayload @requires(permissions: ["loyalty:write:self"])
 
   """
   Signs the signed-in user up for a shift on their event crew, or off it
@@ -41477,6 +42281,16 @@ type Mutation {
     """
     input: WindDownStartInput!
   ): WindDownStartPayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue", "venues:read:venue"]) @endpoint(in: [STAFF])
+
+  """
+  Stops sharing where you are for your safety alert, and deletes what you shared.
+  """
+  stopSharingSafetyAlertLocation(
+    """
+    Parameters for SafetyAlertLocationStop
+    """
+    input: SafetyAlertLocationStopInput!
+  ): SafetyAlertLocationStopPayload @requires(permissions: ["users:write:self"])
 
   """
   Takes the wind-down off a venue's screens now, whether it started by itself or by hand. A later event still gets its own.
@@ -41908,6 +42722,16 @@ type Mutation {
     """
     input: RoomChecklistItemUpdateInput!
   ): RoomChecklistItemUpdatePayload @requires(permissions: ["rooms:write:member"])
+
+  """
+  Changes the prize, how to claim it or the draw time of a drawing that has not closed.
+  """
+  updateRoomDrawing(
+    """
+    Parameters for RoomDrawingUpdate
+    """
+    input: RoomDrawingUpdateInput!
+  ): RoomDrawingUpdatePayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
 
   """
   Changes something said or posted in a room, or pins or unpins a post. Fields
@@ -52239,6 +53063,309 @@ type RoomChecklistItemUpdatePayload {
 }
 
 """
+A free prize drawing for the people at a venue tonight: guests enter from Hot
+Mess while they are there (enterRoomDrawing), staff draw from Velvet
+(drawRoomDrawing), and the venue's screens show the count, the countdown and the
+winner by first name and last initial. No purchase is needed.
+"""
+type RoomDrawing {
+  """
+  How the winner claims it: Show this at the bar.
+  """
+  claimNote: String
+
+  """
+  When it closed; null until then.
+  """
+  closedAt: ISO8601DateTime
+
+  """
+  When the latest winner was drawn; null before.
+  """
+  drawnAt: ISO8601DateTime
+
+  """
+  When staff said they would draw, for the countdown; null for no set time.
+  """
+  drawsAt: ISO8601DateTime
+
+  """
+  The screens' code: the venue's drawing in Hot Mess.
+  """
+  enterUrl: String!
+
+  """
+  Whether the viewer has entered.
+  """
+  entered: Boolean!
+
+  """
+  How many have entered. Nobody is named.
+  """
+  entryCount: Int!
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  When it opened.
+  """
+  openedAt: ISO8601DateTime!
+
+  """
+  What the winner gets: A bottle of bubbly.
+  """
+  prize: String!
+
+  """
+  Open, drawn or closed.
+  """
+  state: RoomDrawingState!
+
+  """
+  The winner as the screens show them, first name and last initial (Jamie R.); null before the draw.
+  """
+  winnerName: String
+
+  """
+  Whether the viewer is the winner, so their app can show it.
+  """
+  won: Boolean!
+}
+
+"""
+Autogenerated input type of RoomDrawingClose
+"""
+input RoomDrawingCloseInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of RoomDrawingClose.
+"""
+type RoomDrawingClosePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing.
+  """
+  drawing: RoomDrawing
+
+  """
+  The round.
+  """
+  round: TriviaRound
+}
+
+"""
+Autogenerated input type of RoomDrawingDraw
+"""
+input RoomDrawingDrawInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of RoomDrawingDraw.
+"""
+type RoomDrawingDrawPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing.
+  """
+  drawing: RoomDrawing
+
+  """
+  The round.
+  """
+  round: TriviaRound
+}
+
+"""
+Autogenerated input type of RoomDrawingEnter
+"""
+input RoomDrawingEnterInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing.
+  """
+  id: ID!
+
+  """
+  Takes your entry back instead.
+  """
+  leave: Boolean
+}
+
+"""
+Autogenerated return type of RoomDrawingEnter.
+"""
+type RoomDrawingEnterPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing, with its count.
+  """
+  drawing: RoomDrawing!
+}
+
+"""
+Autogenerated input type of RoomDrawingOpen
+"""
+input RoomDrawingOpenInput {
+  """
+  How the winner claims it: Show this at the bar.
+  """
+  claimNote: String
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  When you will draw, for the countdown (within 12 hours). You still press Draw.
+  """
+  drawsAt: ISO8601DateTime
+
+  """
+  What the winner gets: A bottle of bubbly.
+  """
+  prize: String!
+
+  """
+  The venue.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of RoomDrawingOpen.
+"""
+type RoomDrawingOpenPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing.
+  """
+  drawing: RoomDrawing
+
+  """
+  The round.
+  """
+  round: TriviaRound
+}
+
+"""
+Where a room drawing is.
+"""
+enum RoomDrawingState {
+  """
+  Over: the screens moved on and the entries are deleted.
+  """
+  CLOSED
+
+  """
+  A winner is up on the screens; staff may draw again.
+  """
+  DRAWN
+
+  """
+  Taking entries; the screens show the prize, the count and the countdown.
+  """
+  OPEN
+}
+
+"""
+Autogenerated input type of RoomDrawingUpdate
+"""
+input RoomDrawingUpdateInput {
+  """
+  How the winner claims it; empty clears it.
+  """
+  claimNote: String
+
+  """
+  Takes the draw time (and countdown) away.
+  """
+  clearDrawsAt: Boolean
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  A new draw time.
+  """
+  drawsAt: ISO8601DateTime
+
+  """
+  The drawing.
+  """
+  id: ID!
+
+  """
+  A new prize.
+  """
+  prize: String
+}
+
+"""
+Autogenerated return type of RoomDrawingUpdate.
+"""
+type RoomDrawingUpdatePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The drawing.
+  """
+  drawing: RoomDrawing
+
+  """
+  The round.
+  """
+  round: TriviaRound
+}
+
+"""
 Something said in a room you follow (Subscription.room) changed.
 """
 type RoomEvent {
@@ -53339,9 +54466,39 @@ type SafetyAlert {
   acknowledgedByResponder: Boolean!
 
   """
+  When whoever is on it said they are with the guest (arriveAtSafetyAlert).
+  """
+  arrivedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
+  When a lead sent safety crew to it.
+  """
+  assignedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
+  Whether a lead sent you to it (assignSafetyAlert).
+  """
+  assignedToMe: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
+  The first name of the safety crew member a lead sent to it.
+  """
+  assignedToName: String @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
   Its crisis audit log, oldest first: the counselor on it and the audience's admins only; empty for everyone else.
   """
   auditEntries: [SafetyAuditEntry!]! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
+  The backup asked for (requestSafetyAlertBackup).
+  """
+  backupKinds: [SafetyAlertBackupKind!]! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
+  When backup was last asked for.
+  """
+  backupRequestedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
   Whether you may join it as its crisis counselor (joinSafetyAlertAsCounselor):
@@ -53415,6 +54572,12 @@ type SafetyAlert {
   fromSafetyPoster: Boolean!
 
   """
+  Where the guest chose to share they are, for the staff and safety crew on site
+  only; null when they are not sharing or it has ended.
+  """
+  guestLocation: SafetyAlertLocation @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
   Its thread is kept past close (holdSafetyAlert) instead of deleted.
   """
   held: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
@@ -53444,6 +54607,12 @@ type SafetyAlert {
   kept, take the venue's staff out and reveal who someone is.
   """
   isCounselor: Boolean! @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
+  Whether the guest is sharing where they are (shareSafetyAlertLocation) with
+  the staff and safety crew on site; it stops when the alert ends.
+  """
+  locationShared: Boolean!
 
   """
   Its private thread, oldest first.
@@ -53522,6 +54691,11 @@ type SafetyAlert {
   staffRemovedAt: ISO8601DateTime @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
+  At a festival: which of the venue's stages or areas they're at.
+  """
+  stageZone: StageZone
+
+  """
   Where it stands.
   """
   state: SafetyAlertState!
@@ -53578,6 +54752,131 @@ input SafetyAlertAcknowledgeInput {
 Autogenerated return type of SafetyAlertAcknowledge.
 """
 type SafetyAlertAcknowledgePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert as it now stands.
+  """
+  safetyAlert: SafetyAlert
+}
+
+"""
+Autogenerated input type of SafetyAlertArrive
+"""
+input SafetyAlertArriveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of SafetyAlertArrive.
+"""
+type SafetyAlertArrivePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert as it now stands.
+  """
+  safetyAlert: SafetyAlert
+}
+
+"""
+Autogenerated input type of SafetyAlertAssign
+"""
+input SafetyAlertAssignInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The safety crew member (Event.safetyRoster).
+  """
+  crewMemberId: ID!
+
+  """
+  The alert.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of SafetyAlertAssign.
+"""
+type SafetyAlertAssignPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert as it now stands.
+  """
+  safetyAlert: SafetyAlert
+}
+
+"""
+Backup whoever is on a safety alert can ask for (FestivalSafety, SafetyAlert::BACKUP_KINDS).
+"""
+enum SafetyAlertBackupKind {
+  """
+  More safety crew.
+  """
+  CREW
+
+  """
+  Medical: crew holding the medical role on site.
+  """
+  MEDICAL
+
+  """
+  Security: crew holding the security or ops role on site.
+  """
+  SECURITY
+}
+
+"""
+Autogenerated input type of SafetyAlertBackupRequest
+"""
+input SafetyAlertBackupRequestInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert.
+  """
+  id: ID!
+
+  """
+  What backup is needed.
+  """
+  kinds: [SafetyAlertBackupKind!]!
+
+  """
+  A line for whoever comes, up to 500 characters.
+  """
+  note: String
+}
+
+"""
+Autogenerated return type of SafetyAlertBackupRequest.
+"""
+type SafetyAlertBackupRequestPayload {
   """
   A unique identifier for the client performing the mutation.
   """
@@ -54010,6 +55309,116 @@ type SafetyAlertHostContext {
 }
 
 """
+Where the guest who sent a safety alert chose to share they are, until it ends.
+"""
+type SafetyAlertLocation {
+  """
+  Within this many meters.
+  """
+  accuracy: Float
+
+  """
+  Latitude.
+  """
+  latitude: Float!
+
+  """
+  Longitude.
+  """
+  longitude: Float!
+
+  """
+  When they last shared it.
+  """
+  sharedAt: ISO8601DateTime!
+}
+
+"""
+Where the guest is, shared with the staff and safety crew on site until the alert ends.
+"""
+input SafetyAlertLocationInput {
+  """
+  Within this many meters.
+  """
+  accuracy: Float
+
+  """
+  Latitude.
+  """
+  latitude: Float!
+
+  """
+  Longitude.
+  """
+  longitude: Float!
+}
+
+"""
+Autogenerated input type of SafetyAlertLocationShare
+"""
+input SafetyAlertLocationShareInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert.
+  """
+  id: ID!
+
+  """
+  Where you are.
+  """
+  location: SafetyAlertLocationInput!
+}
+
+"""
+Autogenerated return type of SafetyAlertLocationShare.
+"""
+type SafetyAlertLocationSharePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert as it now stands.
+  """
+  safetyAlert: SafetyAlert
+}
+
+"""
+Autogenerated input type of SafetyAlertLocationStop
+"""
+input SafetyAlertLocationStopInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of SafetyAlertLocationStop.
+"""
+type SafetyAlertLocationStopPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert as it now stands.
+  """
+  safetyAlert: SafetyAlert
+}
+
+"""
 A message in a safety alert's private thread, between the guest and the staff on shift.
 """
 type SafetyAlertMessage {
@@ -54246,6 +55655,36 @@ type SafetyAlertPracticePayload {
 }
 
 """
+Autogenerated input type of SafetyAlertRelease
+"""
+input SafetyAlertReleaseInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of SafetyAlertRelease.
+"""
+type SafetyAlertReleasePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The alert as it now stands.
+  """
+  safetyAlert: SafetyAlert
+}
+
+"""
 Autogenerated input type of SafetyAlertRemind
 """
 input SafetyAlertRemindInput {
@@ -54455,6 +55894,12 @@ input SafetyAlertSendInput {
   description: String
 
   """
+  Where you are, when you choose to share it with the staff and safety crew on
+  site until it ends (shareSafetyAlertLocation).
+  """
+  location: SafetyAlertLocationInput
+
+  """
   Where in the venue you are.
   """
   place: SafetyAlertPlace
@@ -54464,6 +55909,11 @@ input SafetyAlertSendInput {
   app>/help/<code>): it lets you send one even before the app places you at the venue.
   """
   posterCode: String
+
+  """
+  At a festival: which of the venue's stages or areas you're at (Event.safetyZones).
+  """
+  stageZoneId: ID
 
   """
   The venue you're at.
@@ -54604,6 +56054,11 @@ input SafetyAlertUpdateInput {
   Where in the venue you are.
   """
   place: SafetyAlertPlace
+
+  """
+  At a festival: which of the venue's stages or areas you're at.
+  """
+  stageZoneId: ID
 }
 
 """
@@ -54731,6 +56186,71 @@ type SafetyAuditEntry {
   Who was revealed, for a reveal.
   """
   subjectName: String
+}
+
+"""
+Whether a safety crew member can take an alert (FestivalSafety).
+"""
+enum SafetyCrewStatus {
+  """
+  Free to take one.
+  """
+  AVAILABLE
+
+  """
+  On a break.
+  """
+  ON_BREAK
+
+  """
+  On an alert: picked one up or a lead sent them. Read, not set.
+  """
+  ON_CALL
+}
+
+"""
+Autogenerated input type of SafetyCrewStatusSet
+"""
+input SafetyCrewStatusSetInput {
+  """
+  Not posted anywhere.
+  """
+  clearPost: Boolean = false
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The event.
+  """
+  eventId: ID!
+
+  """
+  The stage or area (Event.safetyZones).
+  """
+  postZoneId: ID
+
+  """
+  AVAILABLE or ON_BREAK; ON_CALL is read from your alerts.
+  """
+  status: SafetyCrewStatus
+}
+
+"""
+Autogenerated return type of SafetyCrewStatusSet.
+"""
+type SafetyCrewStatusSetPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  Your place on the crew, after.
+  """
+  crewMember: EventCrewMember
 }
 
 """
@@ -55233,6 +56753,41 @@ enum SafetyRevealBasis {
   A report the law requires them to make.
   """
   MANDATORY_REPORT
+}
+
+"""
+A safety crew member on an event's safety roster: their status, post and the alert they're on.
+"""
+type SafetyRosterEntry {
+  """
+  The alert they're on (picked up or sent to); null otherwise.
+  """
+  alert: SafetyAlert
+
+  """
+  Their place on the crew.
+  """
+  crewMember: EventCrewMember!
+
+  """
+  The name their crew call them.
+  """
+  firstName: String!
+
+  """
+  The stage or area they are posted at.
+  """
+  postZone: StageZone
+
+  """
+  Since when their status has stood.
+  """
+  since: ISO8601DateTime
+
+  """
+  Whether they can take an alert.
+  """
+  status: SafetyCrewStatus!
 }
 
 """
@@ -56811,6 +58366,36 @@ type SingAlongKaraokeAccount implements IKaraokeAccount {
 }
 
 """
+Autogenerated input type of SoapboxArticleFocusSet
+"""
+input SoapboxArticleFocusSetInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  LGBTQ, or null for no filter.
+  """
+  focus: ArticleFocus
+}
+
+"""
+Autogenerated return type of SoapboxArticleFocusSet.
+"""
+type SoapboxArticleFocusSetPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The setting now.
+  """
+  focus: ArticleFocus
+}
+
+"""
 Autogenerated input type of SoapboxPublisherAdsSet
 """
 input SoapboxPublisherAdsSetInput {
@@ -57980,6 +59565,16 @@ type SongRequest implements Node {
   requesterName: String
 
   """
+  Whether staff queued it on the venue's Soundtrack: it plays when the zone gets to it.
+  """
+  serviceQueued: Boolean!
+
+  """
+  The Soundtrack track it was picked as (MusicServiceTrack.id); null when typed or shared from Spotify.
+  """
+  serviceTrackId: ID
+
+  """
   Who is singing, for a karaoke signup: the name(s) typed, else the requester. Null for a song request.
   """
   singer: String
@@ -58058,6 +59653,13 @@ input SongRequestCreateInput {
   A dedication or a word for the host (up to 280 characters).
   """
   note: String
+
+  """
+  A song picked from the venue's Soundtrack catalogue
+  (Venue.requests.song.tracks): its MusicServiceTrack.id, with its title and
+  artist. Staff still decide whether to queue it.
+  """
+  serviceTrackId: ID
 
   """
   Who is singing, for a karaoke signup ("Ada & Bo"); the requester when left out.
@@ -58209,6 +59811,13 @@ it is on the lineup (a host or DJ for song requests, a host for karaoke signups)
 """
 type SongRequestWindow {
   """
+  Whether a song request is picked from the venue's Soundtrack catalogue
+  (tracks, then songRequestCreate serviceTrackId) instead of typed. Song
+  requests only; staff still decide what plays.
+  """
+  catalog: Boolean!
+
+  """
   Whether they are closed for the night: closed early (paused) or past the
   cutoff (cutOff). The apps show "Signups closed" in place of the "+".
   """
@@ -58336,6 +59945,17 @@ type SongRequestWindow {
   Whether the venue reopened them for tonight past the cutoff (updateVenue karaokeReopened or songRequestsReopened).
   """
   reopened: Boolean!
+
+  """
+  Songs in the venue's Soundtrack catalogue matching query, to request one.
+  Empty while requests are closed or the venue has no catalogue.
+  """
+  tracks(
+    """
+    A title, an artist, or both.
+    """
+    query: String!
+  ): [MusicServiceTrack!]!
 }
 
 """
@@ -63465,11 +65085,6 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   bingo: IVenueBingo!
 
   """
-  The instance's IVenueDrawing mixin. Left out of the schema where its module isn't installed.
-  """
-  drawing: IVenueDrawing!
-
-  """
   Whether the viewer can send a safety alert here now (sendSafetyAlert): the app
   places them at the venue. The apps show "Get help" only then.
   """
@@ -63546,6 +65161,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   Whether its ID log keeps each guest's age for the visit (Arizona only, IdCheckPolicy.ageOptIn); off by default.
   """
   doorIdKeepsAge: Boolean! @endpoint(in: [STAFF])
+
+  """
+  The instance's IVenueDrawing mixin. Left out of the schema where its module isn't installed.
+  """
+  drawing: IVenueDrawing!
 
   """
   Changes to its details, newest first: what, when and through what.
@@ -65411,6 +67031,21 @@ type VenueDisplayUpdatePayload {
 }
 
 """
+The local RoomDrawings implementation of a venue's drawing.
+"""
+type VenueDrawingView implements IVenueDrawing {
+  """
+  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
+  """
+  current: RoomDrawing
+
+  """
+  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
+  """
+  showing: RoomDrawing
+}
+
+"""
 Two venues that are most likely the same place (VenueDuplicates), with the one to keep first.
 """
 type VenueDuplicate {
@@ -66261,9 +67896,19 @@ type VenueLoyaltyView implements IVenueLoyalty {
   canGiveStamps: Boolean!
 
   """
+  Whether it has a presence beacon on record, so a beacon frame can earn a visit here.
+  """
+  hasBeacon: Boolean!
+
+  """
   The programs it honors now.
   """
   programs: [LoyaltyProgram!]!
+
+  """
+  The tap tags on its bar. Admins and its listing managers only.
+  """
+  tapTags: [LoyaltyTapTag!]! @requires(permissions: ["loyalty:write:mine"])
 }
 
 """
@@ -67322,7 +68967,7 @@ input VenueMusicServiceTrackQueueInput {
   immediate: Boolean = false
 
   """
-  A guest's song request to queue the best match for, instead of a track.
+  A guest's song request to queue: the track they picked, else the best match. Marks it serviceQueued.
   """
   songRequestId: ID
 
@@ -69812,334 +71457,4 @@ type WorkerTokenIssuePayload {
   The secret, shown only now. Trade it at POST /v1/token/service.
   """
   secret: String!
-}
-
-"""
-A free prize drawing for the people at a venue tonight (doc/ROOM_DRAWINGS.md): staff open and draw it from Velvet, guests enter from Hot Mess, and the venue's screens show it.
-"""
-interface IVenueDrawing @mixin(extensionKey: "trivia", field: "drawing", null: false, on: ["Venue"]) {
-  """
-  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
-  """
-  current: RoomDrawing
-
-  """
-  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
-  """
-  showing: RoomDrawing
-}
-
-"""
-A free prize drawing for the people at a venue tonight: guests enter from Hot Mess while they are there (enterRoomDrawing), staff draw from Velvet (drawRoomDrawing), and the venue's screens show the count, the countdown and the winner by first name and last initial. No purchase is needed.
-"""
-type RoomDrawing {
-  """
-  How the winner claims it: Show this at the bar.
-  """
-  claimNote: String
-
-  """
-  When it closed; null until then.
-  """
-  closedAt: ISO8601DateTime
-
-  """
-  When staff said they would draw, for the countdown; null for no set time.
-  """
-  drawsAt: ISO8601DateTime
-
-  """
-  When the latest winner was drawn; null before.
-  """
-  drawnAt: ISO8601DateTime
-
-  """
-  The screens' code: the venue's drawing in Hot Mess.
-  """
-  enterUrl: String!
-
-  """
-  Whether the viewer has entered.
-  """
-  entered: Boolean!
-
-  """
-  How many have entered. Nobody is named.
-  """
-  entryCount: Int!
-
-  """
-  Its UUID.
-  """
-  id: ID!
-
-  """
-  When it opened.
-  """
-  openedAt: ISO8601DateTime!
-
-  """
-  What the winner gets: A bottle of bubbly.
-  """
-  prize: String!
-
-  """
-  Open, drawn or closed.
-  """
-  state: RoomDrawingState!
-
-  """
-  The winner as the screens show them, first name and last initial (Jamie R.); null before the draw.
-  """
-  winnerName: String
-
-  """
-  Whether the viewer is the winner, so their app can show it.
-  """
-  won: Boolean!
-}
-
-"""
-Where a room drawing is.
-"""
-enum RoomDrawingState {
-  """
-  Over: the screens moved on and the entries are deleted.
-  """
-  CLOSED
-
-  """
-  A winner is up on the screens; staff may draw again.
-  """
-  DRAWN
-
-  """
-  Taking entries; the screens show the prize, the count and the countdown.
-  """
-  OPEN
-}
-
-"""
-The local RoomDrawings implementation of a venue's drawing.
-"""
-type VenueDrawingView implements IVenueDrawing {
-  """
-  Tonight's drawing: the one open or drawn, else the last closed. Null before the first.
-  """
-  current: RoomDrawing
-
-  """
-  The drawing the screens show: tonight’s while it is open or has a winner up; null otherwise.
-  """
-  showing: RoomDrawing
-}
-
-"""
-Autogenerated input type of RoomDrawingEnter
-"""
-input RoomDrawingEnterInput {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing.
-  """
-  id: ID!
-
-  """
-  Takes your entry back instead.
-  """
-  leave: Boolean
-}
-
-"""
-Autogenerated return type of RoomDrawingEnter.
-"""
-type RoomDrawingEnterPayload {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing, with its count.
-  """
-  drawing: RoomDrawing!
-}
-
-"""
-Autogenerated input type of RoomDrawingOpen
-"""
-input RoomDrawingOpenInput {
-  """
-  How the winner claims it: Show this at the bar.
-  """
-  claimNote: String
-
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  When you will draw, for the countdown (within 12 hours). You still press Draw.
-  """
-  drawsAt: ISO8601DateTime
-
-  """
-  What the winner gets: A bottle of bubbly.
-  """
-  prize: String!
-
-  """
-  The venue.
-  """
-  venueId: ID!
-}
-
-"""
-Autogenerated input type of RoomDrawingUpdate
-"""
-input RoomDrawingUpdateInput {
-  """
-  How the winner claims it; empty clears it.
-  """
-  claimNote: String
-
-  """
-  Takes the draw time (and countdown) away.
-  """
-  clearDrawsAt: Boolean
-
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  A new draw time.
-  """
-  drawsAt: ISO8601DateTime
-
-  """
-  The drawing.
-  """
-  id: ID!
-
-  """
-  A new prize.
-  """
-  prize: String
-}
-
-"""
-Autogenerated return type of RoomDrawingOpen.
-"""
-type RoomDrawingOpenPayload {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing.
-  """
-  drawing: RoomDrawing
-
-  """
-  The round.
-  """
-  round: TriviaRound
-}
-
-"""
-Autogenerated return type of RoomDrawingUpdate.
-"""
-type RoomDrawingUpdatePayload {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing.
-  """
-  drawing: RoomDrawing
-
-  """
-  The round.
-  """
-  round: TriviaRound
-}
-
-"""
-Autogenerated input type of RoomDrawingDraw
-"""
-input RoomDrawingDrawInput {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing.
-  """
-  id: ID!
-}
-
-"""
-Autogenerated return type of RoomDrawingDraw.
-"""
-type RoomDrawingDrawPayload {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing.
-  """
-  drawing: RoomDrawing
-
-  """
-  The round.
-  """
-  round: TriviaRound
-}
-
-"""
-Autogenerated input type of RoomDrawingClose
-"""
-input RoomDrawingCloseInput {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing.
-  """
-  id: ID!
-}
-
-"""
-Autogenerated return type of RoomDrawingClose.
-"""
-type RoomDrawingClosePayload {
-  """
-  A unique identifier for the client performing the mutation.
-  """
-  clientMutationId: String
-
-  """
-  The drawing.
-  """
-  drawing: RoomDrawing
-
-  """
-  The round.
-  """
-  round: TriviaRound
 }

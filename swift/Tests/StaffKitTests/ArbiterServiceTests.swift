@@ -162,4 +162,19 @@ private func json(_ text: String) throws -> JSONValue {
         #expect(!WorkerTokens.unknownDeviceID(Failure(description: "deviceId is too long")))
         #expect(!WorkerTokens.unknownDeviceID(Failure(description: "Administrator access required")))
     }
+
+    @Test func reportsAppletsAsTheMutationTakesThem() throws {
+        let input = CableWorkerQueue.reportInput([AppletReport(key: "poster_background", version: 2, ready: true),
+                                                  AppletReport(key: "headshot_cutout", version: 1, ready: false)])
+        guard case .array(let applets)? = input["applets"] else { Issue.record("no applets"); return }
+        #expect(applets.first == .object(["key": .string("poster_background"), "version": .int(2), "ready": .bool(true)]))
+        #expect(applets.count == 2)
+        #expect(CableWorkerQueue.report.contains("reportArbiterApplets(input: $input) { accepted }"))
+    }
+
+    @Test func readsTheAppletsTheQueueAccepted() throws {
+        let data = try json(#"{"reportArbiterApplets": {"accepted": ["poster_background"]}}"#)
+        #expect(CableWorkerQueue.accepted(data) == ["poster_background"])
+        #expect(CableWorkerQueue.accepted(try json(#"{"reportArbiterApplets": null}"#)).isEmpty)
+    }
 }

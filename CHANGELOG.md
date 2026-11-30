@@ -23,6 +23,11 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   `openRoomDrawing`, `drawRoomDrawing` and `closeRoomDrawing` on `VenueManagementClient`. `VenueGames.drawing` and
   `Showing.drawing`: an open or drawn drawing takes over the games screen. `AK_UI_TEST_ACTIVITY=drawing` and
   `drawing_winner` show a made-up one.
+- Swift: food and drink pickup on venue screens (0.122.0; audience_kit_api doc/PICKUP_ORDERS.md). `pickupBoard(venueID:)`
+  reads `VenuePickupBoard` (ready orders, what's being made, the 20-second ready `banners`, `orderURL` for the screen's
+  one code); `startPickupOrder`, `markPickupOrderReady` (by number or id), `closePickupOrder`; the order screen's menu
+  with `menuItems`, `saveMenuItem`, `removeMenuItem`. `StaffVenueDisplay.Screen` gains `.pickup` and `.menu`.
+
 - Swift: team trivia (0.121.0; audience_kit_api team mode). `TriviaRound` reads `teams`, `lockIns` (each team
   tonight, whether it locked in and, once revealed, whether it was right) and `myTeamAnswer`; `VenueShow` reads
   tonight's `teams`, `myTeam` and `standings` (`TriviaStandings`: rounds, and per team rank, previous rank, total and

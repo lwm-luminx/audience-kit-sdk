@@ -30,6 +30,11 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
         /// Song requests: one code to request a song, and the requests playing, up next and with the DJ. Something to
         /// show while the room takes requests or has some waiting.
         case songRequests = "SONG_REQUESTS"
+        /// The pickup board: food and drink orders ready to collect and being made, with the code to the venue's
+        /// ordering page (`VenuePickupBoard`). Every screen also slides up the "ready" banner over what it shows.
+        case pickup = "PICKUP"
+        /// The venue's order screen: its menu (`VenueMenuItem`) and one code to its ordering page.
+        case menu = "MENU"
 
         public var id: String { rawValue }
 
@@ -43,6 +48,8 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
             case .photoWall: "Photo wall"
             case .karaoke: "KaraFun"
             case .songRequests: "Song requests"
+            case .pickup: "Pickup board"
+            case .menu: "Order screen"
             }
         }
 
@@ -57,6 +64,8 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
             case .photoWall: "Photographers’ recent photos"
             case .karaoke: "KaraFun’s screen, from the Mac running Velvet"
             case .songRequests: "A code to request a song, and the requests up next"
+            case .pickup: "Food and drink orders ready to collect"
+            case .menu: "Your menu and a code to order from"
             }
         }
 

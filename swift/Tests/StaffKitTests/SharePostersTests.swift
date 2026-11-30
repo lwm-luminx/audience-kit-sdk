@@ -101,3 +101,38 @@ private func backstage(_ stub: Stub) -> TalentManagementClient {
     #expect(art.first?.isReady == false)
     #expect(art.first?.isGenerating == false)
 }
+
+@Test func aPerformersTipPosterGetsTheirTipLinksHomeVenueAndAPlainBanner() async throws {
+    let stub = Stub { request in
+        let query = (try? request.jsonBody()["query"] as? String) ?? ""
+        if query.contains("BackstageTipLinks") {
+            return .json(status: 200, body: #"""
+                {"data":{"people":{"person":{"id":"p1","avatarUrl":"https://cdn/anya.jpg","tipping":{"options":[
+                  {"provider":"cashapp","handle":"$anya","url":"https://cash.app/$anya"},
+                  {"provider":"venmo","handle":"anya-b","url":"https://venmo.com/anya-b"},
+                  {"provider":"paypal","handle":"anya","url":null}]}}}}}
+                """#)
+        }
+        if query.contains("BackstageHomeVenuePhotos") {
+            return .json(status: 200, body: #"""
+                {"data":{"people":{"person":{"id":"p1","venues":{"home":{"id":"v1","name":"PAX","screenBackdrops":[
+                  {"url":"https://cdn/flyer.jpg","source":"instagram","hasText":true,"focalPoint":null,"faces":[]},
+                  {"url":"https://cdn/bar.jpg","source":"banner","hasText":false,"focalPoint":null,"faces":[]}]}}}}}}
+                """#)
+        }
+        return .json(status: 200, body: #"""
+            {"data":{"shareLink":null,"people":{"person":{"id":"p1","name":"Anya","posterCutoutUrl":null,"headshots":[],
+              "bannerUrl":null,"members":[],"posterArt":[]}}}}
+            """#)
+    }
+    let pack = try #require(try await backstage(stub).personShare(id: "p1"))
+    #expect(pack.tips == [SharePack.Tip(provider: "Cash App", handle: "$anya", url: "https://cash.app/$anya"),
+                          SharePack.Tip(provider: "Venmo", handle: "@anya-b", url: "https://venmo.com/anya-b")])
+    #expect(pack.photoUrl == "https://cdn/anya.jpg")
+    #expect(pack.homeVenueName == "PAX")
+    #expect(pack.tipBannerUrl == "https://cdn/bar.jpg")
+    let painted = pack.with(art: [SharePack.Art(id: "b1", kind: "BACKGROUND", status: "READY", orientation: "PORTRAIT",
+                                                url: "https://cdn/painted.png", artistName: nil)])
+    #expect(painted.tipBannerUrl == "https://cdn/painted.png")
+    #expect(painted.tips.count == 2)
+}

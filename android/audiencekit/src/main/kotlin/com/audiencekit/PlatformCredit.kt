@@ -16,6 +16,12 @@ public object PlatformCredit {
     public const val PLATFORM_NAME: String = "AudienceKit"
     public const val COMPANY_NAME: String = "Love Wins Media"
     public const val COMPANY_LEGAL_NAME: String = "Love Wins Media, Inc."
+
+    /**
+     * Love Wins Media, Inc.'s U.S. federal Employer Identification Number, for legal pages, receipts and tax forms.
+     * It is not part of the credit; don't show it in an app's general UI.
+     */
+    public const val COMPANY_EIN: String = "39-3571165"
     public const val PLATFORM_SITE: String = "https://audiencekit.com/"
     public const val COMPANY_SITE: String = "https://lovewins.media/"
 

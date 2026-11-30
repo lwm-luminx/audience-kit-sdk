@@ -1197,6 +1197,21 @@ export class AudienceKitClient {
     }
   }
 
+  /**
+   * A karaoke night's sign-up, as its TV's "Sign up to sing" QR page shows it (`GET /v1/public/events/:id/karaoke`):
+   * the partner, session code, join link (with our referral ID where allowed, and `referral` plus `disclosure` when it
+   * has one) and the night's KJ and hosts; null for an event that isn't a karaoke night. Needs the public site
+   * credential, like `publicTonight`.
+   */
+  async publicEventKaraoke<T = Record<string, unknown>>(eventId: string): Promise<T | null> {
+    try {
+      return this.parseJson(await this.data({ path: `/v1/public/events/${encodeURIComponent(eventId)}/karaoke` })) as T;
+    } catch (error) {
+      if (error instanceof AudienceKitError && error.code === "NOT_FOUND") return null;
+      throw error;
+    }
+  }
+
   // REST
 
   /** Sends a request to a REST endpoint and returns the body of a successful response. */

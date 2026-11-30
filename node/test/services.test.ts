@@ -219,6 +219,13 @@ describe("public listings", () => {
     expect(stub.last.path).toBe("/v1/public/events/e1/live");
     expect(await client.publicEventLive("gone")).toBeNull();
   });
+
+  it("reads a karaoke night's sign-up, null when the event isn't one", async () => {
+    const { client, stub } = signedIn((request) => (request.path.includes("/gone/") ? json(404, "") : json(200, { provider: "karafun" })));
+    expect(await client.publicEventKaraoke("e1")).toEqual({ provider: "karafun" });
+    expect(stub.last.path).toBe("/v1/public/events/e1/karaoke");
+    expect(await client.publicEventKaraoke("gone")).toBeNull();
+  });
 });
 
 describe("community", () => {

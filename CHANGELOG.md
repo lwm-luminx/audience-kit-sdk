@@ -19,6 +19,13 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   StaffKit: `VenueManagementClient.loyaltyDesk(venueID:)`, `grantLoyaltyStamp(programID:venueID:)` and
   `redeemLoyaltyReward(code:venueID:)` for whoever works the door. The schema copies in `graphql/` are the API's as of
   its loyalty branch.
+- Swift: Arbiter's sponsored content checker rules (`ArbiterModels.SponsoredContent`). `check(_:links:rules:)` finds
+  what points to paid content (affiliate links by host or tag, "sponsored by" and paid partnerships, gifts, promo
+  codes), the disclosure the post already carries (#ad, #sponsored, Paid partnership, #gifted, Affiliate link), and the
+  ad rules it breaks (`Rules`: no affiliate links at an adult venue; no outside brand's paid promotion where third-party
+  ads don't run), and settles the verdict when the words alone do (`settled`), else leaves it to the model. Reasons
+  quote nothing from the post. `labelled(_:label:)` puts the suggested label up front. For Arbiter's `sponsored_content`
+  decisions (audience_kit_api doc/SPONSORED_CONTENT.md) and the composers.
 - Sign-in with a token the host app issued, for apps that already have their own accounts: Swift
   `AudienceSession.signIn(appToken:device:)`, Kotlin `AudienceKitClient.signInWithAppToken(appToken, device)`. The app
   signs a short-lived JWT for the person (`iss`, `sub`, `aud`, `exp`, and `jti` when the audience asks for one-time

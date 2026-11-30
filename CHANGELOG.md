@@ -6,7 +6,7 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 ## Unreleased
 
 - Swift and Kotlin: loyalty programs that keep the guest's card on their phone and tell the server nothing about them
-  (0.117.0; the API's doc/LOYALTY.md, audience_kit_api's loyalty module). `loyaltyPrograms(venueID:)` reads the punch
+  (0.118.0; the API's doc/LOYALTY.md, audience_kit_api's loyalty module). `loyaltyPrograms(venueID:)` reads the punch
   cards and discount cards a venue or its chain honors. `LoyaltyWallet` collects a stamp from the code staff show
   (`collectStamp`), trades a full card for a reward (`claimReward`, which resends an unfinished claim unchanged) and
   hands out the reward to show as a QR code. Stamps and rewards are RSA blind signatures (`BlindRSA`: RFC 9474

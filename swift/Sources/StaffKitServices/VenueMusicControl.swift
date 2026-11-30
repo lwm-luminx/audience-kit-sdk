@@ -345,18 +345,52 @@ public struct VenueTrackTiming: Sendable, Equatable {
     public let reportedAt: Date?
     public let durationMs: Int?
     public let isrc: String?
+    /// When the venue's music service started the song, ms since 1970 by the server's clock (Soundtrack's
+    /// startedAt): the most exact clock there is for the service's song.
+    public let startedAtMs: Double?
+    /// `reportedAt` to the millisecond, by the server's clock.
+    public let reportedAtMs: Double?
 
     public init(title: String, artist: String? = nil, positionMs: Int? = nil, playing: Bool? = nil,
-                reportedAt: Date? = nil, durationMs: Int? = nil, isrc: String? = nil) {
+                reportedAt: Date? = nil, durationMs: Int? = nil, isrc: String? = nil, startedAtMs: Double? = nil,
+                reportedAtMs: Double? = nil) {
         self.title = title; self.artist = artist; self.positionMs = positionMs; self.playing = playing
         self.reportedAt = reportedAt; self.durationMs = durationMs; self.isrc = isrc
+        self.startedAtMs = startedAtMs; self.reportedAtMs = reportedAtMs
     }
 
-    /// The clock for the song's lyrics, when the API said where it was.
-    public func clock(trackID: String? = nil) -> PlaybackClock? {
-        guard let positionMs, let reportedAt else { return nil }
-        return PlaybackClock(trackID: trackID, position: Double(positionMs) / 1000, readAt: reportedAt,
-                             playing: playing ?? true, duration: durationMs.map { Double($0) / 1000 })
+    /// The clock for the song's lyrics, when the API said where it was. `serverOffset` is how far the server's clock
+    /// runs ahead of this device's (`venueServerClockOffset`): the API's times are the server's, so they're moved onto
+    /// this device's clock. While playing, the service's start time wins (exact to the millisecond); else the
+    /// position at the time of the read, to the millisecond when the API gives it.
+    public func clock(trackID: String? = nil, serverOffset: TimeInterval = 0) -> PlaybackClock? {
+        let duration = durationMs.map { Double($0) / 1000 }
+        let playing = playing ?? true
+        if playing, let startedAtMs {
+            let started = Date(timeIntervalSince1970: startedAtMs / 1000 - serverOffset)
+            return PlaybackClock(trackID: trackID, position: 0, readAt: started, playing: true, duration: duration)
+        }
+        guard let positionMs else { return nil }
+        guard let read = reportedAtMs.map({ Date(timeIntervalSince1970: $0 / 1000) }) ?? reportedAt else { return nil }
+        return PlaybackClock(trackID: trackID, position: Double(positionMs) / 1000,
+                             readAt: read.addingTimeInterval(-serverOffset), playing: playing, duration: duration)
+    }
+}
+
+extension VenueManagementClient {
+    /// Whether the venue's sing-along screens may show lyrics in time with its business music service (Soundtrack,
+    /// Rockbot): only once the venue has that service's karaoke license on file. Soundtrack says timing lyrics to its
+    /// playback needs one (2026-11-30), so it's off by default. False also when the API is older than the field or
+    /// can't be read: lyrics on the service's songs stay off unless the API says yes.
+    public func venueServiceLyrics(venueID: String) async -> Bool {
+        struct Music: Decodable, Sendable { let serviceLyrics: Bool? }
+        struct Venue: Decodable, Sendable { let music: Music? }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try? await session.graphQL("""
+            query VelvetServiceLyrics($id: ID!) { venues { venue(id: $id) { music { serviceLyrics } } } }
+            """, variables: ["id": .string(venueID)], as: Response.self)
+        return response?.venues.venue?.music?.serviceLyrics ?? false
     }
 }
 
@@ -367,11 +401,13 @@ extension VenueManagementClient {
         struct Track: Decodable, Sendable {
             let title: String; let artist: String?; let positionMs: Int?; let playing: Bool?
             let reportedAt: String?; let durationMs: Int?; let isrc: String?
+            let startedAtMs: Double?; let reportedAtMs: Double?
         }
         struct Music: Decodable, Sendable { let nowPlaying: Track? }
         struct Venue: Decodable, Sendable { let music: Music? }
         struct Venues: Decodable, Sendable { let venue: Venue? }
         struct Response: Decodable, Sendable { let venues: Venues }
+        let exact = "title artist positionMs playing reportedAt durationMs isrc startedAtMs reportedAtMs"
         let full = "title artist positionMs playing reportedAt durationMs isrc"
         let older = "title artist positionMs playing reportedAt"
         func read(_ fields: String) async throws -> Track? {
@@ -380,7 +416,9 @@ extension VenueManagementClient {
                 """, variables: ["id": .string(venueID)], as: Response.self).venues.venue?.music?.nowPlaying
         }
         let track: Track?
-        do { track = try await read(full) } catch { track = try await read(older) }
+        do { track = try await read(exact) } catch {
+            do { track = try await read(full) } catch { track = try await read(older) }
+        }
         guard let track else { return nil }
         // With or without fractions of a second: an API that gives them times the lyrics closer.
         let reported = track.reportedAt.flatMap { text -> Date? in
@@ -390,6 +428,28 @@ extension VenueManagementClient {
         }
         return VenueTrackTiming(title: track.title, artist: track.artist, positionMs: track.positionMs,
                                 playing: track.playing, reportedAt: reported, durationMs: track.durationMs,
-                                isrc: track.isrc)
+                                isrc: track.isrc, startedAtMs: track.startedAtMs, reportedAtMs: track.reportedAtMs)
+    }
+
+    /// How far the server's clock runs ahead of this device's, in seconds (negative: behind), from a few reads of
+    /// `Venue.music.serverTimeMs`: the read with the shortest round trip wins, its server time taken as halfway
+    /// through it (as NTP does). Nil when the API is older than the field or can't be reached.
+    public func venueServerClockOffset(venueID: String, samples: Int = 4) async -> TimeInterval? {
+        struct Music: Decodable, Sendable { let serverTimeMs: Double }
+        struct Venue: Decodable, Sendable { let music: Music? }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        var best: (roundTrip: TimeInterval, offset: TimeInterval)?
+        for _ in 0..<max(1, samples) {
+            let sent = Date()
+            guard let response = try? await session.graphQL("""
+                query VelvetServerClock($id: ID!) { venues { venue(id: $id) { music { serverTimeMs } } } }
+                """, variables: ["id": .string(venueID)], as: Response.self),
+                  let server = response.venues.venue?.music?.serverTimeMs else { return best?.offset }
+            let roundTrip = Date().timeIntervalSince(sent)
+            let offset = server / 1000 - (sent.timeIntervalSince1970 + roundTrip / 2)
+            if roundTrip < best?.roundTrip ?? .infinity { best = (roundTrip, offset) }
+        }
+        return best?.offset
     }
 }

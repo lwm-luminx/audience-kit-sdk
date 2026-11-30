@@ -98,6 +98,56 @@ private func musicClient(_ stub: Stub) -> VenueManagementClient {
     #expect(timing.clock()?.playing == false)
 }
 
+@Test func serviceLyricsFollowTheAPI() async throws {
+    let on = Stub { _ in .json(status: 200, body: #"{"data":{"venues":{"venue":{"music":{"serviceLyrics":true}}}}}"#) }
+    #expect(await musicClient(on).venueServiceLyrics(venueID: "v1"))
+    let body = try #require(on.requests.first).jsonBody()
+    #expect((body["query"] as? String)?.contains("serviceLyrics") == true)
+    let off = Stub { _ in .json(status: 200, body: #"{"data":{"venues":{"venue":{"music":{"serviceLyrics":false}}}}}"#) }
+    #expect(await musicClient(off).venueServiceLyrics(venueID: "v1") == false)
+}
+
+@Test func serviceLyricsStayOffOnAnOlderAPI() async {
+    let stub = Stub { _ in
+        .json(status: 200, body: #"{"errors":[{"message":"Field 'serviceLyrics' doesn't exist on type 'IVenueMusic'"}]}"#)
+    }
+    #expect(await musicClient(stub).venueServiceLyrics(venueID: "v1") == false)
+}
+
+@Test func theServicesStartTimesTheLyricsToTheMillisecond() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{"venues":{"venue":{"music":{"nowPlaying":{"title":"Vogue","artist":"Madonna","positionMs":61000,"playing":true,"reportedAt":"2026-11-24T20:00:00Z","durationMs":316000,"isrc":"USWB19900001","startedAtMs":1795982338250,"reportedAtMs":1795982400123}}}}}}"#) }
+    let timing = try #require(try await musicClient(stub).venueTrackTiming(venueID: "v1"))
+    #expect(timing.startedAtMs == 1_795_982_338_250 && timing.reportedAtMs == 1_795_982_400_123)
+    let clock = try #require(timing.clock(trackID: "t1", serverOffset: 0.5))
+    #expect(clock.position == 0 && clock.playing && clock.duration == 316)
+    #expect(abs(clock.readAt.timeIntervalSince1970 - (1_795_982_338.25 - 0.5)) < 0.0005)
+    let body = try #require(stub.requests.first).jsonBody()
+    #expect((body["query"] as? String)?.contains("startedAtMs reportedAtMs") == true)
+}
+
+@Test func pausedRunsFromTheReadToTheMillisecond() throws {
+    let timing = VenueTrackTiming(title: "Vogue", positionMs: 5000, playing: false,
+                                  reportedAt: Date(timeIntervalSince1970: 100), startedAtMs: 1000, reportedAtMs: 100_250)
+    let clock = try #require(timing.clock(serverOffset: -1))
+    #expect(clock.position == 5 && !clock.playing)
+    #expect(abs(clock.readAt.timeIntervalSince1970 - 101.25) < 0.0005)
+}
+
+@Test func theServerClockOffsetKeepsTheShortestRoundTrip() async throws {
+    let stub = Stub { _ in
+        let now = Date().timeIntervalSince1970 * 1000 + 2000
+        return .json(status: 200, body: "{\"data\":{\"venues\":{\"venue\":{\"music\":{\"serverTimeMs\":\(now)}}}}}")
+    }
+    let offset = try #require(await musicClient(stub).venueServerClockOffset(venueID: "v1", samples: 3))
+    #expect(abs(offset - 2) < 0.5)
+    #expect(stub.requests.count == 3)
+}
+
+@Test func noServerClockOnAnOlderAPI() async {
+    let stub = Stub { _ in .json(status: 200, body: #"{"errors":[{"message":"Field 'serverTimeMs' doesn't exist"}]}"#) }
+    #expect(await musicClient(stub).venueServerClockOffset(venueID: "v1") == nil)
+}
+
 @Test func nothingPlayingHasNoTiming() async throws {
     let stub = Stub { _ in .json(status: 200, body: #"{"data":{"venues":{"venue":{"music":{"nowPlaying":null}}}}}"#) }
     #expect(try await musicClient(stub).venueTrackTiming(venueID: "v1") == nil)

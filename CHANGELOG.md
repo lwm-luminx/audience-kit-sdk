@@ -5,6 +5,13 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: sing-along lyrics on a music service's song to the millisecond. `VenueTrackTiming` reads `startedAtMs` and
+  `reportedAtMs` (falling back on older APIs), and `clock(serverOffset:)` runs from the service's own start time;
+  `venueServerClockOffset(venueID:)` measures how far the server's clock is off this device's (shortest of a few
+  round trips to `Venue.music.serverTimeMs`).
+- Swift: `venueServiceLyrics(venueID:)` reads `Venue.music.serviceLyrics`: whether a venue's sing-along screens may
+  time lyrics to its business music service. Soundtrack says that needs a karaoke license (2026-11-30), so it is off
+  until the venue has one on file; false too on an older API or a failed read.
 - Swift: Arbiter applets (0.119.0; audience_kit_api doc/ARBITER_APPLETS.md). An applet is one thing Arbiter does on a
   worker Mac instead of the server (cut-outs, poster backgrounds, the sponsored content checker), and on the Mac it is
   one `ArbiterApplet`: a `DecisionEngine` with an `AppletManifest` (its evaluation type, version, Settings name,

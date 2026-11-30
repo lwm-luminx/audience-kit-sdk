@@ -17,6 +17,8 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   it takes a signature from the private one. The binding is checked against the server's vectors in both SDKs.
   `SecureEnclaveLoyaltyKeys` and `KeystoreLoyaltyHolderKeys` have not been built or run on a device yet.
   `graphql/schema.graphql` is the API's as of its next branch.
+- Swift and Kotlin: `PlatformCredit.companyEIN` / `COMPANY_EIN`, Love Wins Media, Inc.'s EIN (39-3571165), beside
+  the legal name, for legal pages, receipts and tax forms. The credit doesn't show it.
 - Swift: sing-along lyrics on a music service's song to the millisecond. `VenueTrackTiming` reads `startedAtMs` and
   `reportedAtMs` (falling back on older APIs), and `clock(serverOffset:)` runs from the service's own start time;
   `venueServerClockOffset(venueID:)` measures how far the server's clock is off this device's (shortest of a few

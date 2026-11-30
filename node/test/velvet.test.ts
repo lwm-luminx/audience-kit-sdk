@@ -430,3 +430,33 @@ describe("Velvet venue device", () => {
     expect(new VenueDeviceClient({ storage, fetch }).device).toBeNull();
   });
 });
+
+describe("Velvet screen look", () => {
+  const { tvLook } = Velvet;
+  const response = (venue: Json | null): Json => ({ venues: { venue } });
+
+  it("is empty on a venue without a theme, so the board draws as before", () => {
+    expect(tvLook(response(null), "d-1")).toEqual({});
+    expect(tvLook(response({ screenTheme: { font: "SYSTEM", logoCorner: "TOP_RIGHT" }, displays: [] }), "d-1")).toEqual({});
+  });
+
+  it("carries the theme's colours, type and pictures, and this screen's chat side", () => {
+    const look = tvLook(
+      response({
+        screenTheme: {
+          accentColor: "#FFB347", secondColor: "#22aabb", backgroundColor: "pink", font: "SERIF",
+          logoUrl: "https://img.example/logo.png", logoCorner: "BOTTOM_LEFT", overlayUrl: "javascript:alert(1)",
+        },
+        displays: [
+          { id: "d-2", ranking: [{ type: "BOARD", chatSide: "RIGHT" }] },
+          { id: "d-1", ranking: [{ type: "SLIDESHOW" }, { type: "BOARD", chatSide: "LEFT" }] },
+        ],
+      }),
+      "d-1",
+    );
+    expect(look).toEqual({
+      theme: { accent: "#ffb347", second: "#22aabb", font: "SERIF", logo: "https://img.example/logo.png", logoCorner: "BOTTOM_LEFT" },
+      chatSide: "LEFT",
+    });
+  });
+});

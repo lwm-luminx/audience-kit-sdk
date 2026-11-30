@@ -248,6 +248,24 @@ extension VenueManagementClient {
         return VenueMusicState(nowPlaying: payload.nowPlaying, queue: payload.queue)
     }
 
+    /// Queues a guest's song request on the venue's Soundtrack zone playing now: the track they picked from the
+    /// catalogue, else Soundtrack's best match for what they typed. The request is marked queued at the service
+    /// (``MarqueeSongRequests/Entry/serviceQueued``) and is called up when the zone plays it. Guests never queue: this
+    /// is the DJ's or staff's call.
+    @discardableResult
+    public func queueSongRequest(venueID: String, requestID: String, immediate: Bool = false) async throws -> VenueMusicState {
+        struct Payload: Decodable, Sendable { let nowPlaying: VenueNowPlaying?; let queue: VenueMusicQueue? }
+        struct Response: Decodable, Sendable { let queueVenueMusicServiceTrack: Payload }
+        let response = try await session.graphQL("""
+            mutation StaffVenueSongRequestQueue($venueId: ID!, $requestId: ID!, $immediate: Boolean!) {
+              queueVenueMusicServiceTrack(input: { venueId: $venueId, songRequestId: $requestId, immediate: $immediate }) { nowPlaying { \(Self.nowPlayingFields) } queue { \(Self.musicQueueFields) } }
+            }
+            """, variables: ["venueId": .string(venueID), "requestId": .string(requestID), "immediate": .bool(immediate)],
+            as: Response.self)
+        let payload = response.queueVenueMusicServiceTrack
+        return VenueMusicState(nowPlaying: payload.nowPlaying, queue: payload.queue)
+    }
+
     /// Blocks the song on now at the venue's Soundtrack, so the zone never plays it again, and skips it
     /// (`controlVenueMusicService` action block). The venue's managers and its Velvet devices with the music permission.
     public func blockVenueServiceSong(venueID: String) async throws {

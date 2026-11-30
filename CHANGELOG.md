@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: Backstage's Tip poster. A performer's `SharePack` carries their tip links (`tips`: Cash App, Venmo, PayPal
+  with the handle as fans type it, at most three), picture (`photoUrl`) and home venue's name (`homeVenueName`), each
+  from its own best-effort query since `tipping` and `venues` are modules. `tipBannerUrl` is the band across the top:
+  the newest painted background, else the venue's first photo, never the performer's own banner (audience_kit_api #1129).
 - Swift: Arbiter's embedding models carry their license (`EmbeddingModelSpec.license`), and `EmbeddingCatalog` offers
   only those whose license allows commercial use (`commercialLicenses`: MIT, Apache-2.0, Gemma). NVIDIA's
   Llama-Embed-Nemotron-8B (non-commercial) is gone from the list.

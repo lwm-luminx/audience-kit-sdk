@@ -27,6 +27,9 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
         /// show KaraFun and still be managed with the rest (Rick, 2026-11-22). Only a Mac's screens can show it; it has
         /// something to show while KaraFun is open there.
         case karaoke = "KARAOKE"
+        /// Song requests: one code to request a song, and the requests playing, up next and with the DJ. Something to
+        /// show while the room takes requests or has some waiting.
+        case songRequests = "SONG_REQUESTS"
 
         public var id: String { rawValue }
 
@@ -39,6 +42,7 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
             case .slideshow: "Slideshow"
             case .photoWall: "Photo wall"
             case .karaoke: "KaraFun"
+            case .songRequests: "Song requests"
             }
         }
 
@@ -52,6 +56,7 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
             case .slideshow: "Stills and videos, fixed on one or moving through them"
             case .photoWall: "Photographers’ recent photos"
             case .karaoke: "KaraFun’s screen, from the Mac running Velvet"
+            case .songRequests: "A code to request a song, and the requests up next"
             }
         }
 

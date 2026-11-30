@@ -39,3 +39,28 @@ private func sent(_ stub: Stub) throws -> (query: String, variables: [String: An
     #expect(request.query.contains("dismissReferralOffer(input: $input)"))
     #expect(request.input["id"] as? String == "o1")
 }
+
+@Test func anOfferSaysWhyItShowsAndWhichZonesItIsAbout() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{"venues":{"venue":{"referralOffers":[{"id":"o3","key":"soundtrack_player","partner":"Soundtrack","category":"music","placement":"MUSIC","headline":"Keep the music on","body":"A Player.","cta":"See the Player","url":"https://soundtrack.example","imageUrl":null,"disclosure":"Love Wins Media earns nothing on the Player.","reason":"Main Bar plays from a computer","zoneIds":["z1"]}]}}}}"#) }
+    let offer = try #require(try await client(stub).referralOffers(venueID: "venue", placement: .music).first)
+    #expect(offer.reason == "Main Bar plays from a computer" && offer.zoneIDs == ["z1"])
+    #expect(try sent(stub).query.contains("reason zoneIds"))
+}
+
+@Test func anOlderAPIStillGivesTheCardsWithoutReasons() async throws {
+    let stub = Stub { request in
+        let query = (try? request.jsonBody()["query"] as? String) ?? ""
+        if query.contains("zoneIds") { return .json(status: 200, body: #"{"errors":[{"message":"Field 'reason' doesn't exist on type 'ReferralOffer'"}]}"#) }
+        return .json(status: 200, body: #"{"data":{"venues":{"venue":{"referralOffers":[{"id":"o1","key":"soundtrack","partner":"Soundtrack","category":"music","placement":"MUSIC","headline":"h","body":"b","cta":"c","url":"https://x.test","imageUrl":null,"disclosure":"d"}]}}}}"#)
+    }
+    let offers = try await client(stub).referralOffers(venueID: "venue")
+    #expect(offers.map(\.key) == ["soundtrack"] && offers[0].reason == nil && offers[0].zoneIDs.isEmpty)
+}
+
+@Test func musicZonesSayWhatEachPlaysFrom() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{"venues":{"venue":{"musicNowPlaying":[{"zoneId":"z1","zoneName":"Main Bar","deviceKind":"COMPUTER","deviceName":"rickmark-m4","dropoutNights":3,"song":{"title":"Padam Padam"}},{"zoneId":"z2","zoneName":"Patio","deviceKind":"PLAYER","deviceName":null,"dropoutNights":0,"song":null}]}}}}"#) }
+    let zones = try await client(stub).musicZones(venueID: "venue")
+    #expect(zones.map(\.deviceKind) == [.computer, .player])
+    #expect(zones[0].dropoutNights == 3 && zones[0].songTitle == "Padam Padam" && zones[1].songTitle == nil)
+    #expect(zones[0].deviceKind.label == "Computer")
+}

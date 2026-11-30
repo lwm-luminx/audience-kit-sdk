@@ -209,6 +209,15 @@ describe("WebsiteClient public REST", () => {
     expect((await rejects(offline.site.shareLink("/events/e"))).code).toBe("NETWORK");
   });
 
+  it("reads a share link's clip view", async () => {
+    const { site, stub } = website((request) =>
+      request.url.searchParams.get("path") === "/people/gone" ? json(404, { error: "NOT_FOUND" }) : json(200, { clip: { kind: "tip" } }),
+    );
+    expect(await site.clipView("/people/p")).toEqual({ status: 200, card: { clip: { kind: "tip" } } });
+    expect(stub.last.url.searchParams.get("view")).toBe("clip");
+    expect(await site.clipView("/people/gone")).toEqual({ status: 404, card: null });
+  });
+
   it("reads an invitation, null when it ended, and fails when the API does", async () => {
     const { site, stub } = website(() => json(200, { note: "Come out" }));
     expect(await site.invitation("p", "sig", "hotmess.social")).toEqual({ note: "Come out" });

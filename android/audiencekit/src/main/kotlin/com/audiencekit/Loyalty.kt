@@ -34,7 +34,26 @@ public enum class LoyaltyProviderKind {
 }
 
 /** What a loyalty key signs. */
-public enum class LoyaltyTokenKind { STAMP, REWARD }
+public enum class LoyaltyTokenKind {
+    STAMP,
+    REWARD,
+
+    /** One visit toward being a regular (LoyaltyRegulars.kt). Its key changes every week. */
+    VISIT,
+
+    /** A regular's pass, shown to staff once. */
+    REGULAR,
+}
+
+/** What a phone sends to earn a visit. */
+public enum class LoyaltyVisitProof {
+    /** The frame it just heard from the venue's presence beacon. */
+    BEACON,
+
+    /** A tap on the venue's tag ([LoyaltyTap]). */
+    TAP,
+    BEACON_AND_TAP,
+}
 
 /** One of a program's public keys. */
 public data class LoyaltyKey(
@@ -69,6 +88,12 @@ public data class LoyaltyProgram(
     val keys: List<LoyaltyKey> = emptyList(),
     /** The venues that honor it: several for a chain. */
     val venueIds: List<String> = emptyList(),
+    /** Visits in this many different weeks make a regular; null when the program doesn't count visits. */
+    val regularWeeks: Int? = null,
+    /** What a regular's pass earns, in the venue's words. */
+    val regularPerk: String? = null,
+    /** What earns a visit. Null when the program doesn't count visits, or asks for something this SDK doesn't know. */
+    val regularProof: LoyaltyVisitProof? = null,
 ) {
     /** The key signing [kind] tokens now. */
     public fun issuingKey(kind: LoyaltyTokenKind): LoyaltyKey? = keys.firstOrNull { it.kind == kind && it.issuing }
@@ -155,6 +180,11 @@ public data class LoyaltyHoldings(
     /** Reward tokens not yet used. */
     val rewards: List<String> = emptyList(),
     val pendingReward: LoyaltyPendingReward? = null,
+    /** Visits toward being a regular, each with the key on this phone it was made for. */
+    val visits: List<LoyaltyHeldToken> = emptyList(),
+    /** A regular's passes not yet shown. */
+    val passes: List<LoyaltyHeldToken> = emptyList(),
+    val pendingRegular: LoyaltyPendingRegular? = null,
 )
 
 /**
@@ -199,6 +229,15 @@ public class LoyaltyException(public val problem: Problem) : Exception(problem.n
 
         /** The server's answer wasn't one. */
         BAD_RESPONSE,
+
+        /** The wallet was made without [LoyaltyHolderKeys], which visits and passes need. */
+        NO_HOLDER_KEYS,
+
+        /** The program doesn't count visits, or asks for proof this phone didn't bring. */
+        NO_PROOF,
+
+        /** Visits in fewer different weeks than a regular takes. */
+        NOT_ENOUGH_VISITS,
     }
 }
 
@@ -230,10 +269,13 @@ public class LoyaltyTokenService(
 ) {
     internal class Signed(val keyId: String, val blindSignature: ByteArray)
 
+    internal class SignedMany(val keyId: String, val blindSignatures: List<ByteArray>)
+
     @Serializable
     private data class Answer(
         val key_id: String? = null,
         val blind_signature: String? = null,
+        val blind_signatures: List<String>? = null,
         val error: String? = null,
         val message: String? = null,
     )
@@ -252,7 +294,13 @@ public class LoyaltyTokenService(
         ),
     )
 
-    private suspend fun post(path: String, body: Map<String, JsonElement>): Signed {
+    internal suspend fun post(path: String, body: Map<String, JsonElement>): Signed {
+        val answer = postForSignatures(path, body)
+        val signature = answer.blindSignatures.singleOrNull() ?: throw LoyaltyException(LoyaltyException.Problem.BAD_RESPONSE)
+        return Signed(answer.keyId, signature)
+    }
+
+    internal suspend fun postForSignatures(path: String, body: Map<String, JsonElement>): SignedMany {
         val request = HttpRequest(
             "POST",
             baseUrl.trimEnd('/') + "/" + path,
@@ -277,11 +325,12 @@ public class LoyaltyTokenService(
         if (response.status == 422 && answer?.error != null) {
             throw LoyaltyRefusedException(answer.error, answer.message.orEmpty())
         }
-        val signature = answer?.blind_signature?.let(::decode)
-        if (response.status != 200 || answer?.key_id == null || signature == null) {
+        val sent = answer?.blind_signatures ?: listOfNotNull(answer?.blind_signature)
+        val signatures = sent.mapNotNull(::decode)
+        if (response.status != 200 || answer?.key_id == null || signatures.isEmpty() || signatures.size != sent.size) {
             throw LoyaltyException(LoyaltyException.Problem.BAD_RESPONSE)
         }
-        return Signed(answer.key_id.lowercase(), signature)
+        return SignedMany(answer.key_id.lowercase(), signatures)
     }
 
     internal companion object {
@@ -311,10 +360,15 @@ public data class LoyaltyCard(
  * The guest's loyalty cards: collects stamps, trades a full card for a reward, and hands out the reward to show.
  * Everything it knows is in its [LoyaltyTokenStore] on this phone.
  */
-public class LoyaltyWallet(private val service: LoyaltyTokenService, private val store: LoyaltyTokenStore) {
-    private val mutex = Mutex()
+public class LoyaltyWallet(
+    internal val service: LoyaltyTokenService,
+    internal val store: LoyaltyTokenStore,
+    /** Makes the keys that tie visits and passes to this phone; null for a wallet that only keeps punch cards. */
+    internal val holderKeys: LoyaltyHolderKeys? = null,
+) {
+    internal val mutex = Mutex()
 
-    private class Blinded(val key: LoyaltyKey, val nonce: ByteArray, val pending: BlindRSA.Pending)
+    internal class Blinded(val key: LoyaltyKey, val nonce: ByteArray, val pending: BlindRSA.Pending)
 
     /** The card for [program], counting only stamps its current keys still honor. */
     public fun card(program: LoyaltyProgram): LoyaltyCard {
@@ -402,21 +456,21 @@ public class LoyaltyWallet(private val service: LoyaltyTokenService, private val
         store.save(holdings.copy(rewards = holdings.rewards - text), program.id)
     }
 
-    private fun honored(tokens: List<String>, program: LoyaltyProgram): List<String> {
+    internal fun honored(tokens: List<String>, program: LoyaltyProgram): List<String> {
         val keys = program.keys.map { it.id.lowercase() }.toSet()
         return tokens.filter { text -> LoyaltyToken.parse(text)?.let { it.keyId in keys } ?: false }
     }
 
-    private fun blindToken(program: LoyaltyProgram, kind: LoyaltyTokenKind): Blinded {
+    internal fun blindToken(program: LoyaltyProgram, kind: LoyaltyTokenKind, tiedTo: ByteArray? = null): Blinded {
         val key = program.issuingKey(kind)
         val publicKey = key?.let { runCatching { BlindRSA.PublicKey.fromBase64(it.publicKey) }.getOrNull() }
-        val nonce = BlindRSA.randomBytes(LoyaltyToken.NONCE_SIZE)
+        val nonce = tiedTo ?: BlindRSA.randomBytes(LoyaltyToken.NONCE_SIZE)
         val message = key?.let { LoyaltyToken.message(it.id, nonce) }
         if (key == null || publicKey == null || message == null) throw LoyaltyException(LoyaltyException.Problem.NO_KEY)
         return Blinded(key, nonce, BlindRSA.blind(message, publicKey))
     }
 
-    private fun finish(
+    internal fun finish(
         pending: BlindRSA.Pending,
         key: LoyaltyKey,
         nonce: ByteArray,
@@ -436,7 +490,8 @@ public class LoyaltyWallet(private val service: LoyaltyTokenService, private val
 // Reading programs
 
 internal object LoyaltyQueries {
-    const val VENUE: String = """
+    /** [regulars] adds the fields an API older than regulars by beacon doesn't have. */
+    fun venue(regulars: Boolean): String = """
         query VenueLoyalty(${'$'}id: ID!) {
           venues {
             venue(id: ${'$'}id) {
@@ -444,6 +499,7 @@ internal object LoyaltyQueries {
               loyalty {
                 programs {
                   id name kind provider stampsRequired reward terms barcodeFormat vendor url
+                  ${if (regulars) "regularWeeks regularPerk regularProof" else ""}
                   keys { id kind publicKey issuing }
                   venues { id }
                 }
@@ -485,6 +541,9 @@ internal data class VenueLoyaltyResponse(val venues: Venues? = null) {
         val url: String? = null,
         val keys: List<Key> = emptyList(),
         val venues: List<Ref> = emptyList(),
+        val regularWeeks: Int? = null,
+        val regularPerk: String? = null,
+        val regularProof: String? = null,
     ) {
         fun program(): LoyaltyProgram = LoyaltyProgram(
             id, name,
@@ -495,6 +554,8 @@ internal data class VenueLoyaltyResponse(val venues: Venues? = null) {
                 LoyaltyKey(key.id, LoyaltyTokenKind.entries.firstOrNull { it.name == key.kind }, key.publicKey, key.issuing)
             },
             venues.map { it.id },
+            regularWeeks, regularPerk,
+            LoyaltyVisitProof.entries.firstOrNull { it.name == regularProof },
         )
     }
 }
@@ -503,11 +564,19 @@ internal data class VenueLoyaltyResponse(val venues: Venues? = null) {
  * The loyalty programs a venue honors: empty when it has none, or its audience doesn't run the loyalty module. Reading
  * them says nothing about the reader's card, which never leaves the phone.
  */
-public suspend fun AudienceKitClient.loyaltyPrograms(venueId: String): List<LoyaltyProgram> = try {
-    graphQL(LoyaltyQueries.VENUE, VenueLoyaltyResponse.serializer(), graphQLVariables("id" to venueId), "VenueLoyalty")
-        .venues?.venue?.loyalty?.programs.orEmpty().map { it.program() }
-} catch (error: AudienceKitException.GraphQL) {
-    if (error.isUndefinedField) emptyList() else throw error
+public suspend fun AudienceKitClient.loyaltyPrograms(venueId: String): List<LoyaltyProgram> {
+    // Newest first: an API from before regulars doesn't know those fields, and one without loyalty knows none.
+    for (regulars in listOf(true, false)) {
+        try {
+            return graphQL(
+                LoyaltyQueries.venue(regulars), VenueLoyaltyResponse.serializer(), graphQLVariables("id" to venueId),
+                "VenueLoyalty",
+            ).venues?.venue?.loyalty?.programs.orEmpty().map { it.program() }
+        } catch (error: AudienceKitException.GraphQL) {
+            if (!error.isUndefinedField) throw error
+        }
+    }
+    return emptyList()
 }
 
 /** The token calls for this client's API, which run without its session ([LoyaltyTokenService]). */

@@ -196,10 +196,18 @@ public struct TriviaRound: Decodable, Sendable, Hashable, Identifiable {
     public let revealedAt: Date?
     /// Its card in the venue's chat.
     public let messageID: String?
+    /// Whether teams play it: each team locks in one answer (``AudienceSession/lockInTrivia(roundID:answer:)``) and
+    /// scores a point if right. Choice counts stay at zero until it's revealed.
+    public let teams: Bool
+    /// A team round: every team tonight, whether it has locked in and, once revealed, whether it was right.
+    public let lockIns: [TriviaLockIn]
+    /// A team round: what the signed-in user's team locked in, if it has.
+    public let myTeamAnswer: String?
 
     public init(id: String, statement: String, choices: [Choice], myChoice: String? = nil, voting: Bool = true,
                 closesAt: Date? = nil, answer: String? = nil, roomCall: String? = nil, reveal: String? = nil,
-                revealsAtEnd: Bool = false, revealedAt: Date? = nil, messageID: String? = nil) {
+                revealsAtEnd: Bool = false, revealedAt: Date? = nil, messageID: String? = nil, teams: Bool = false,
+                lockIns: [TriviaLockIn] = [], myTeamAnswer: String? = nil) {
         self.id = id
         self.statement = statement
         self.choices = choices
@@ -212,11 +220,14 @@ public struct TriviaRound: Decodable, Sendable, Hashable, Identifiable {
         self.revealsAtEnd = revealsAtEnd
         self.revealedAt = revealedAt
         self.messageID = messageID
+        self.teams = teams
+        self.lockIns = lockIns
+        self.myTeamAnswer = myTeamAnswer
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, statement, choices, myChoice, voting, closesAt, answer, roomCall, reveal, revealsAtEnd, revealedAt
-        case message
+        case message, teams, lockIns, myTeamAnswer
     }
 
     public init(from decoder: any Decoder) throws {
@@ -233,7 +244,16 @@ public struct TriviaRound: Decodable, Sendable, Hashable, Identifiable {
         revealsAtEnd = try container.decodeIfPresent(Bool.self, forKey: .revealsAtEnd) ?? false
         revealedAt = try container.decodeIfPresent(Date.self, forKey: .revealedAt)
         messageID = try container.decodeIfPresent(Ref.self, forKey: .message)?.id
+        teams = try container.decodeIfPresent(Bool.self, forKey: .teams) ?? false
+        lockIns = try container.decodeIfPresent([TriviaLockIn].self, forKey: .lockIns) ?? []
+        myTeamAnswer = try container.decodeIfPresent(String.self, forKey: .myTeamAnswer)
     }
+
+    /// Whether it's fill in the blank: no choices, the team writes its answer.
+    public var isFillBlank: Bool { choices.isEmpty }
+
+    /// A team round: how many teams have locked in.
+    public var lockedInCount: Int { lockIns.filter(\.locked).count }
 
     /// The question to show above the statement: "Myth or Legend?"
     public var question: String {
@@ -252,6 +272,86 @@ public struct TriviaRound: Decodable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// A team playing trivia at a venue tonight. Only its name is shown to the room; who is on it never is.
+public struct TriviaTeam: Codable, Sendable, Hashable, Identifiable {
+    public let id: String
+    public let name: String
+    /// How many are on it (never who).
+    public let memberCount: Int
+    /// Whether the signed-in user is on it.
+    public let mine: Bool
+
+    public init(id: String, name: String, memberCount: Int = 0, mine: Bool = false) {
+        self.id = id
+        self.name = name
+        self.memberCount = memberCount
+        self.mine = mine
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, memberCount, mine }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        memberCount = try container.decodeIfPresent(Int.self, forKey: .memberCount) ?? 0
+        mine = try container.decodeIfPresent(Bool.self, forKey: .mine) ?? false
+    }
+}
+
+/// Where a team stands on a team trivia round. Its answer shows to its own members, and to everyone once revealed.
+public struct TriviaLockIn: Decodable, Sendable, Hashable, Identifiable {
+    public let team: TriviaTeam
+    public let locked: Bool
+    /// Whether it was right; nil until revealed.
+    public let correct: Bool?
+    public let answer: String?
+    public var id: String { team.id }
+
+    public init(team: TriviaTeam, locked: Bool, correct: Bool? = nil, answer: String? = nil) {
+        self.team = team
+        self.locked = locked
+        self.correct = correct
+        self.answer = answer
+    }
+}
+
+/// Tonight's team trivia standings at a venue: points per round and in all, by rank. Team names only.
+public struct TriviaStandings: Decodable, Sendable, Hashable {
+    /// A team's row.
+    public struct Row: Decodable, Sendable, Hashable, Identifiable {
+        public let team: TriviaTeam
+        /// From 1; tied teams share one.
+        public let rank: Int
+        /// Its rank before the latest round; nil after the first.
+        public let previousRank: Int?
+        public let total: Int
+        /// Points per round, in ``TriviaStandings/rounds`` order.
+        public let roundScores: [Int]
+        public var id: String { team.id }
+
+        public init(team: TriviaTeam, rank: Int, previousRank: Int? = nil, total: Int, roundScores: [Int] = []) {
+            self.team = team
+            self.rank = rank
+            self.previousRank = previousRank
+            self.total = total
+            self.roundScores = roundScores
+        }
+
+        /// Places gained since the last round (negative when it slipped); 0 with no last round.
+        public var movement: Int { previousRank.map { $0 - rank } ?? 0 }
+    }
+
+    /// The rounds so far, in order: "Round 1: Divas", or each trivia segment's title.
+    public let rounds: [String]
+    public let teams: [Row]
+
+    public init(rounds: [String], teams: [Row]) {
+        self.rounds = rounds
+        self.teams = teams
+    }
+}
+
 /// A venue's show tonight, as guests see it: what ``ShowEntry`` knows about each lineup entry, the next curtain call's
 /// readiness counts, and the latest trivia round.
 public struct VenueShow: Sendable, Hashable {
@@ -262,12 +362,22 @@ public struct VenueShow: Sendable, Hashable {
     public let curtain: CurtainReadiness?
     /// Tonight's latest trivia round: open, or the last revealed.
     public let trivia: TriviaRound?
+    /// Tonight's trivia teams, oldest first (empty on an API without team trivia).
+    public let teams: [TriviaTeam]
+    /// The signed-in user's team tonight, if any.
+    public let myTeam: TriviaTeam?
+    /// Tonight's team standings; nil with no teams.
+    public let standings: TriviaStandings?
 
-    public init(venueID: String, entries: [ShowEntry] = [], curtain: CurtainReadiness? = nil, trivia: TriviaRound? = nil) {
+    public init(venueID: String, entries: [ShowEntry] = [], curtain: CurtainReadiness? = nil, trivia: TriviaRound? = nil,
+                teams: [TriviaTeam] = [], myTeam: TriviaTeam? = nil, standings: TriviaStandings? = nil) {
         self.venueID = venueID
         self.entries = entries
         self.curtain = curtain
         self.trivia = trivia
+        self.teams = teams
+        self.myTeam = myTeam
+        self.standings = standings
     }
 
     /// What show control knows about a lineup entry.
@@ -290,6 +400,59 @@ extension Queries {
     static let triviaRoundFields = """
     id statement choices { label count } myChoice voting closesAt answer roomCall reveal revealsAtEnd revealedAt
     message { id }
+    """
+
+    static let triviaTeamFields = "id name memberCount mine"
+    static let teamTriviaRoundFields = """
+    \(triviaRoundFields) teams myTeamAnswer lockIns { team { \(triviaTeamFields) } locked correct answer }
+    """
+    static let triviaStandingsFields = """
+    rounds teams { team { \(triviaTeamFields) } rank previousRank total roundScores }
+    """
+
+    /// The show with team trivia; an API from before it refuses this, and ``venueShow`` is asked instead.
+    static let venueShowTeams = """
+    query VenueShowTeams($id: ID!) {
+      venues {
+        venue(id: $id) {
+          id
+          people {
+            runningOrder { nodes { \(showEntryFields) } }
+            curtainReadiness { act { id } verdict counts { area ready total } }
+          }
+          trivia {
+            current { \(teamTriviaRoundFields) }
+            teams { \(triviaTeamFields) }
+            myTeam { \(triviaTeamFields) }
+            standings { \(triviaStandingsFields) }
+          }
+        }
+      }
+    }
+    """
+
+    static let createTriviaTeam = """
+    mutation CreateTriviaTeam($venueId: ID!, $name: String!) {
+      createTriviaTeam(input: { venueId: $venueId, name: $name }) { team { \(triviaTeamFields) } }
+    }
+    """
+
+    static let joinTriviaTeam = """
+    mutation JoinTriviaTeam($teamId: ID!) {
+      joinTriviaTeam(input: { teamId: $teamId }) { team { \(triviaTeamFields) } }
+    }
+    """
+
+    static let leaveTriviaTeam = """
+    mutation LeaveTriviaTeam($venueId: ID!) {
+      leaveTriviaTeam(input: { venueId: $venueId }) { venue { id } }
+    }
+    """
+
+    static let lockInTrivia = """
+    mutation LockInTrivia($roundId: ID!, $answer: String!) {
+      lockInTrivia(input: { roundId: $roundId, answer: $answer }) { round { \(teamTriviaRoundFields) } }
+    }
     """
 
     static let venueShow = """
@@ -320,7 +483,12 @@ struct VenueShowResponse: Decodable, Sendable {
             var runningOrder: Nodes<ShowEntry>
             var curtainReadiness: CurtainReadiness?
         }
-        struct Trivia: Decodable, Sendable { var current: TriviaRound? }
+        struct Trivia: Decodable, Sendable {
+            var current: TriviaRound?
+            var teams: [TriviaTeam]?
+            var myTeam: TriviaTeam?
+            var standings: TriviaStandings?
+        }
         var id: String
         var people: People
         var trivia: Trivia?
@@ -331,7 +499,9 @@ struct VenueShowResponse: Decodable, Sendable {
     var show: VenueShow? {
         venues.venue.map { venue in
             VenueShow(venueID: venue.id, entries: venue.people.runningOrder.nodes,
-                      curtain: venue.people.curtainReadiness, trivia: venue.trivia?.current)
+                      curtain: venue.people.curtainReadiness, trivia: venue.trivia?.current,
+                      teams: venue.trivia?.teams ?? [], myTeam: venue.trivia?.myTeam,
+                      standings: venue.trivia?.standings)
         }
     }
 }
@@ -341,12 +511,29 @@ struct VoteTriviaResponse: Decodable, Sendable {
     var voteTrivia: Payload
 }
 
+struct TriviaTeamPayload: Decodable, Sendable { var team: TriviaTeam }
+struct CreateTriviaTeamResponse: Decodable, Sendable { var createTriviaTeam: TriviaTeamPayload }
+struct JoinTriviaTeamResponse: Decodable, Sendable { var joinTriviaTeam: TriviaTeamPayload }
+struct LeaveTriviaTeamResponse: Decodable, Sendable {
+    struct Venue: Decodable, Sendable { var id: String }
+    struct Payload: Decodable, Sendable { var venue: Venue }
+    var leaveTriviaTeam: Payload
+}
+struct LockInTriviaResponse: Decodable, Sendable {
+    struct Payload: Decodable, Sendable { var round: TriviaRound }
+    var lockInTrivia: Payload
+}
+
 extension AudienceSession {
     /// A venue's show tonight: segments and activities, scenes, projected times, the next curtain call's readiness
     /// counts and the latest trivia round. `nil` when the venue doesn't exist; throws on an API without show control,
     /// so show the lineup without these parts then.
     public func show(venueID: String) async throws -> VenueShow? {
-        try await graphQL(Queries.venueShow, variables: ["id": .string(venueID)], operationName: "VenueShow",
+        if let show = try? await graphQL(Queries.venueShowTeams, variables: ["id": .string(venueID)],
+                                         operationName: "VenueShowTeams", as: VenueShowResponse.self) {
+            return show.show
+        }
+        return try await graphQL(Queries.venueShow, variables: ["id": .string(venueID)], operationName: "VenueShow",
                           as: VenueShowResponse.self).show
     }
 
@@ -356,5 +543,35 @@ extension AudienceSession {
     public func voteTrivia(roundID: String, choice: String) async throws -> TriviaRound {
         try await graphQL(Queries.voteTrivia, variables: ["roundId": .string(roundID), "choice": .string(choice)],
                           operationName: "VoteTrivia", as: VoteTriviaResponse.self).voteTrivia.round
+    }
+
+    /// Starts a trivia team for tonight at the venue with the signed-in user on it (leaving any other team). Its name
+    /// shows on the venue's screens; who is on it never does. They must be at the venue; throws the server's reason
+    /// otherwise, or for a name that's taken tonight or breaks the community rules.
+    @discardableResult
+    public func createTriviaTeam(venueID: String, name: String) async throws -> TriviaTeam {
+        try await graphQL(Queries.createTriviaTeam, variables: ["venueId": .string(venueID), "name": .string(name)],
+                          operationName: "CreateTriviaTeam", as: CreateTriviaTeamResponse.self).createTriviaTeam.team
+    }
+
+    /// Joins one of tonight's trivia teams (leaving any other).
+    @discardableResult
+    public func joinTriviaTeam(teamID: String) async throws -> TriviaTeam {
+        try await graphQL(Queries.joinTriviaTeam, variables: ["teamId": .string(teamID)],
+                          operationName: "JoinTriviaTeam", as: JoinTriviaTeamResponse.self).joinTriviaTeam.team
+    }
+
+    /// Leaves their trivia team tonight.
+    public func leaveTriviaTeam(venueID: String) async throws {
+        _ = try await graphQL(Queries.leaveTriviaTeam, variables: ["venueId": .string(venueID)],
+                              operationName: "LeaveTriviaTeam", as: LeaveTriviaTeamResponse.self)
+    }
+
+    /// Locks in their team's answer to a team round: a choice, or the team's words for fill in the blank. One answer
+    /// per team, final once locked. Returns the round with where each team stands.
+    @discardableResult
+    public func lockInTrivia(roundID: String, answer: String) async throws -> TriviaRound {
+        try await graphQL(Queries.lockInTrivia, variables: ["roundId": .string(roundID), "answer": .string(answer)],
+                          operationName: "LockInTrivia", as: LockInTriviaResponse.self).lockInTrivia.round
     }
 }

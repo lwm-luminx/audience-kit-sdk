@@ -2695,6 +2695,11 @@ type Appearance implements Node {
   triviaSet: TriviaSet
 
   """
+  Whether teams play its trivia (each locks in one answer and scores per right one); false unless it runs trivia.
+  """
+  triviaTeams: Boolean!
+
+  """
   Where.
   """
   venue: Venue!
@@ -3026,6 +3031,13 @@ input AppearanceInput {
   Activity TRIVIA: the trivia set to run (a Venue.trivia.sets key). Null picks one by the event's or venue's tags.
   """
   triviaSet: String
+
+  """
+  Activity TRIVIA: whether teams play it: guests join a team in the app, each
+  team locks in one answer, and teams score a point per right answer
+  (Venue.trivia.standings). False: the room calls it together, unscored.
+  """
+  triviaTeams: Boolean
 
   """
   A break with an activity: it runs for the whole venue, every zone, not just its own.
@@ -28148,6 +28160,11 @@ interface IVenueTrivia @mixin(extensionKey: "trivia", field: "trivia", null: fal
   current: TriviaRound
 
   """
+  The signed-in user's team tonight, if any.
+  """
+  myTeam: TriviaTeam
+
+  """
   The lineup entry running trivia now; null while none is.
   """
   segment: Appearance
@@ -28168,6 +28185,16 @@ interface IVenueTrivia @mixin(extensionKey: "trivia", field: "trivia", null: fal
   The trivia sets, those whose topics meet the venue's tags first.
   """
   sets: [TriviaSet!]!
+
+  """
+  Tonight's team standings: points per round and in all. Null with no teams tonight.
+  """
+  standings: TriviaStandings
+
+  """
+  The teams playing trivia here tonight, oldest first (createTriviaTeam, joinTriviaTeam).
+  """
+  teams: [TriviaTeam!]!
 }
 
 """
@@ -30721,6 +30748,11 @@ type LiveActivity {
   TRIVIA: tonight's latest round, open or the last revealed; null before the first.
   """
   triviaRound: TriviaRound
+
+  """
+  TRIVIA: tonight's team standings; null with no teams tonight.
+  """
+  triviaStandings: TriviaStandings
 }
 
 """
@@ -37444,6 +37476,18 @@ type Mutation {
   ): TaskTemplateCreatePayload @requires(permissions: ["people:write:mine", "people:write:my_troupes", "events:write:venue"])
 
   """
+  Starts a trivia team for tonight at the venue, with the signed-in user on it
+  (leaving any other team they're on). Its name shows on the venue's screens and
+  in its chat; who is on it never does.
+  """
+  createTriviaTeam(
+    """
+    Parameters for TriviaTeamCreate
+    """
+    input: TriviaTeamCreateInput!
+  ): TriviaTeamCreatePayload @requires(permissions: ["trivia:write:self"])
+
+  """
   Adds a venue to the audience: a bar, club or other place that holds events.
   """
   createVenue(
@@ -38512,6 +38556,16 @@ type Mutation {
   ): SafetyAlertCounselorJoinPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
 
   """
+  Joins a trivia team tonight (leaving any other team they're on).
+  """
+  joinTriviaTeam(
+    """
+    Parameters for TriviaTeamJoin
+    """
+    input: TriviaTeamJoinInput!
+  ): TriviaTeamJoinPayload @requires(permissions: ["trivia:write:self"])
+
+  """
   Signs a member out of the audience everywhere and drops them from any chat they have open. They can sign in again.
   """
   kickAudienceMember(
@@ -38550,6 +38604,16 @@ type Mutation {
     """
     input: TribeLeaveInput!
   ): TribeLeavePayload @requires(permissions: ["users:write:self"])
+
+  """
+  Leaves their trivia team tonight. A team left with nobody that has no answers goes.
+  """
+  leaveTriviaTeam(
+    """
+    Parameters for TriviaTeamLeave
+    """
+    input: TriviaTeamLeaveInput!
+  ): TriviaTeamLeavePayload @requires(permissions: ["trivia:write:self"])
 
   """
   Links an audience-owned AI account using an API key or a code and state from
@@ -38627,6 +38691,18 @@ type Mutation {
     """
     input: PersonGuestListInput!
   ): PersonGuestListPayload @requires(permissions: ["people:write:*", "people:write:mine", "locales:admin:mine"])
+
+  """
+  Locks in their team's answer to a team trivia round while it's open: one
+  answer per team, final once locked. A choice, or for fill in the blank what
+  the team wrote.
+  """
+  lockInTrivia(
+    """
+    Parameters for TriviaAnswerLockIn
+    """
+    input: TriviaAnswerLockInInput!
+  ): TriviaAnswerLockInPayload @requires(permissions: ["trivia:write:self"])
 
   """
   Marks a checked ID after looking at the card: NO ALCOHOL SALE on it (an
@@ -39357,6 +39433,16 @@ type Mutation {
     """
     input: SafetyAlertStaffRemoveInput!
   ): SafetyAlertStaffRemovePayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*", "safety:moderate:responder", "safety:moderate:crew"]) @endpoint(in: [STAFF])
+
+  """
+  Takes a trivia team down, say for an unwelcome name: its members and answers go with it. For whoever runs the show.
+  """
+  removeTriviaTeam(
+    """
+    Parameters for TriviaTeamRemove
+    """
+    input: TriviaTeamRemoveInput!
+  ): TriviaTeamRemovePayload @requires(permissions: ["trivia:write:mine", "trivia:write:my_troupes", "events:write:venue"])
 
   """
   Takes an image out of a venue's banner images.
@@ -61547,6 +61633,41 @@ type TribesImportPayload {
 }
 
 """
+Autogenerated input type of TriviaAnswerLockIn
+"""
+input TriviaAnswerLockInInput {
+  """
+  One of the round's choices, or the team's words for a fill in the blank (up to 100 characters).
+  """
+  answer: String!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The round.
+  """
+  roundId: ID!
+}
+
+"""
+Autogenerated return type of TriviaAnswerLockIn.
+"""
+type TriviaAnswerLockInPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The round, with where each team stands.
+  """
+  round: TriviaRound!
+}
+
+"""
 One of a trivia round's choices, with how many in the room picked it (never who).
 """
 type TriviaChoice {
@@ -61597,6 +61718,33 @@ enum TriviaFormat {
 }
 
 """
+Where a team stands on a team trivia round: whether it has locked in, and once
+revealed whether it was right. Its answer shows to its own members, and to
+everyone once revealed.
+"""
+type TriviaLockIn {
+  """
+  What the team locked in: for its own members, and for everyone once revealed. Null otherwise, or before it locks in.
+  """
+  answer: String
+
+  """
+  Whether it was right; null until revealed or with no answer.
+  """
+  correct: Boolean
+
+  """
+  Whether the team has locked in an answer.
+  """
+  locked: Boolean!
+
+  """
+  The team.
+  """
+  team: TriviaTeam!
+}
+
+"""
 When trivia answers show.
 """
 enum TriviaReveal {
@@ -61615,7 +61763,8 @@ enum TriviaReveal {
 One item of group trivia put to a venue's room, posted as a card in its chat:
 the room talks it over and votes together (voteTrivia, changeable while open),
 the room's call is taken when voting closes, and the answer is posted. Counts
-only: nobody is named, scored or picked.
+only: nobody is named, scored or picked. In team mode (teams) each team locks in
+one answer instead and scores a point if right; only team names show.
 """
 type TriviaRound {
   """
@@ -61649,6 +61798,11 @@ type TriviaRound {
   id: ID!
 
   """
+  A team round: every team tonight and whether it's locked in (and once revealed, right). Empty for a room round.
+  """
+  lockIns: [TriviaLockIn!]!
+
+  """
   Its card in the venue's chat, where the room talks it over: the votes belong under it.
   """
   message: VenueMessage
@@ -61657,6 +61811,11 @@ type TriviaRound {
   The signed-in user's vote, if any.
   """
   myChoice: String
+
+  """
+  A team round: what the signed-in user's team locked in, if it has.
+  """
+  myTeamAnswer: String
 
   """
   When it went up.
@@ -61707,6 +61866,12 @@ type TriviaRound {
   What the room decides on.
   """
   statement: String!
+
+  """
+  Whether teams play it: each locks in one answer (lockInTrivia) and scores a
+  point if right, and choice counts stay hidden until it is revealed.
+  """
+  teams: Boolean!
 
   """
   Whether votes are taken now.
@@ -61898,6 +62063,207 @@ type TriviaSetImportPayload {
   What it changed.
   """
   warnings: [String!]!
+}
+
+"""
+A team's row in tonight's trivia standings.
+"""
+type TriviaStanding {
+  """
+  Its rank before the latest round, for movement; null after the first round.
+  """
+  previousRank: Int
+
+  """
+  Its rank by total, from 1; tied teams share one.
+  """
+  rank: Int!
+
+  """
+  Points per round, in the standings' rounds order.
+  """
+  roundScores: [Int!]!
+
+  """
+  The team.
+  """
+  team: TriviaTeam!
+
+  """
+  Points in all: one per right answer.
+  """
+  total: Int!
+}
+
+"""
+Tonight's team trivia standings at a venue, from the revealed questions: points
+per round and in all. Team names only, never players.
+"""
+type TriviaStandings {
+  """
+  The rounds so far, in order: the set's named rounds (Round 1: Divas), else each trivia segment's title.
+  """
+  rounds: [String!]!
+
+  """
+  Every team tonight, by rank.
+  """
+  teams: [TriviaStanding!]!
+}
+
+"""
+A team playing trivia at a venue tonight (team mode). Only its name is shown to the room; who is on it never is.
+"""
+type TriviaTeam {
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  How many are on it (never who).
+  """
+  memberCount: Int!
+
+  """
+  Whether the signed-in user is on it.
+  """
+  mine: Boolean!
+
+  """
+  Its name, as the screens show it.
+  """
+  name: String!
+}
+
+"""
+Autogenerated input type of TriviaTeamCreate
+"""
+input TriviaTeamCreateInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The team's name: unique at the venue tonight, up to 30 characters.
+  """
+  name: String!
+
+  """
+  The venue.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of TriviaTeamCreate.
+"""
+type TriviaTeamCreatePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The new team.
+  """
+  team: TriviaTeam!
+}
+
+"""
+Autogenerated input type of TriviaTeamJoin
+"""
+input TriviaTeamJoinInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The team, from Venue.trivia.teams.
+  """
+  teamId: ID!
+}
+
+"""
+Autogenerated return type of TriviaTeamJoin.
+"""
+type TriviaTeamJoinPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The team.
+  """
+  team: TriviaTeam!
+}
+
+"""
+Autogenerated input type of TriviaTeamLeave
+"""
+input TriviaTeamLeaveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The venue.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of TriviaTeamLeave.
+"""
+type TriviaTeamLeavePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The venue.
+  """
+  venue: Venue!
+}
+
+"""
+Autogenerated input type of TriviaTeamRemove
+"""
+input TriviaTeamRemoveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The team.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of TriviaTeamRemove.
+"""
+type TriviaTeamRemovePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The round.
+  """
+  round: TriviaRound
+
+  """
+  Its venue.
+  """
+  venue: Venue!
 }
 
 """
@@ -68081,6 +68447,11 @@ type VenueTriviaView implements IVenueTrivia {
   current: TriviaRound
 
   """
+  The signed-in user's team tonight, if any.
+  """
+  myTeam: TriviaTeam
+
+  """
   The lineup entry running trivia now; null while none is.
   """
   segment: Appearance
@@ -68101,6 +68472,16 @@ type VenueTriviaView implements IVenueTrivia {
   The trivia sets, those whose topics meet the venue's tags first.
   """
   sets: [TriviaSet!]!
+
+  """
+  Tonight's team standings: points per round and in all. Null with no teams tonight.
+  """
+  standings: TriviaStandings
+
+  """
+  The teams playing trivia here tonight, oldest first (createTriviaTeam, joinTriviaTeam).
+  """
+  teams: [TriviaTeam!]!
 }
 
 """

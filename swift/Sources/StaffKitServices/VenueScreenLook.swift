@@ -315,19 +315,29 @@ public struct StaffScreenLook: Sendable, Hashable {
     public func layout(id: String?) -> StaffScreenLayout? { id.flatMap { id in layouts.first { $0.id == id } } }
 }
 
+extension Array where Element == StaffVenueDisplay.Entry {
+    /// The entries with each one's layout and chat side from `styles` (by position), marked as read from the server.
+    public func applying(_ styles: [StaffScreenLook.BoardStyle]) -> [StaffVenueDisplay.Entry] {
+        var entries = self
+        for index in entries.indices where index < styles.count {
+            entries[index].layout = styles[index].layout
+            entries[index].chatSide = styles[index].chatSide
+            entries[index].layoutId = styles[index].layoutId
+            entries[index].styled = true
+        }
+        return entries
+    }
+}
+
 extension StaffVenueDisplay {
     /// The display with each ranking entry's layout and chat side from its look (matched by position, as both come
     /// from the same ranking).
     public func applying(_ look: StaffScreenLook) -> StaffVenueDisplay {
         var display = self
-        for index in display.ranking.indices where index < look.styles.count {
-            let style = look.styles[index]
-            display.ranking[index].layout = style.layout
-            display.ranking[index].chatSide = style.chatSide
-            display.ranking[index].layoutId = style.layoutId
-        }
+        display.ranking = ranking.applying(look.styles)
         return display
     }
+
 }
 
 extension VenueManagementClient {

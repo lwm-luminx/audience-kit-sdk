@@ -58,3 +58,11 @@ import Testing
     #expect(StaffScreenTheme.prefersDarkText(on: "#f5f5dc"))
     #expect(!StaffScreenTheme.prefersDarkText(on: "#101018"))
 }
+
+@Test func entriesReadFromTheServerAlwaysSendTheirLayout() {
+    let read = [StaffVenueDisplay.Entry(type: .board)].applying([.init()])
+    #expect(read[0].styled)
+    guard case .object(let fields) = read[0].input else { Issue.record("not an object"); return }
+    #expect(fields["layout"] == .string("CLASSIC"))
+    #expect(fields["chatSide"] == .string("RIGHT"))
+}

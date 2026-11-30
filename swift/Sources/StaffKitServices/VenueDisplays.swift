@@ -115,6 +115,10 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
         public var chatSide: StaffChatSide
         /// A board's custom layout, with layout `.custom`.
         public var layoutId: String?
+        /// Whether its layout and chat side were read from the server (``StaffVenueDisplay/applying(_:)``), so a save
+        /// always sends them, Classic included. Unread, they're sent only when set: a server from before layouts
+        /// refuses them, and one with layouts keeps a board's layout when a save says nothing about it.
+        public var styled = false
 
         public init(type: Screen, slideshowId: String? = nil, slideId: String? = nil, seconds: Int? = nil,
                     photos: Bool = false, chatSize: ChatSize = .medium, layout: StaffBoardLayout = .classic,
@@ -149,8 +153,8 @@ public struct StaffVenueDisplay: Codable, Sendable, Hashable, Identifiable {
                 fields["photos"] = .bool(photos)
                 fields["chatSize"] = .string(chatSize.rawValue)
                 if let slideshowId { fields["slideshowId"] = .string(slideshowId) }
-                // Sent only when set, so a server from before layouts still takes a plain board.
-                if layout != .classic || chatSide != .right {
+                // Sent when read from the server or set, so a server from before layouts still takes a plain board.
+                if styled || layout != .classic || chatSide != .right {
                     fields["layout"] = .string(layout.rawValue)
                     fields["chatSide"] = .string(chatSide.rawValue)
                     if layout == .custom, let layoutId { fields["layoutId"] = .string(layoutId) }

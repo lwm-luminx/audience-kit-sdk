@@ -5,6 +5,9 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: Arbiter's embedding models carry their license (`EmbeddingModelSpec.license`), and `EmbeddingCatalog` offers
+  only those whose license allows commercial use (`commercialLicenses`: MIT, Apache-2.0, Gemma). NVIDIA's
+  Llama-Embed-Nemotron-8B (non-commercial) is gone from the list.
 - Swift: Backstage's poster studio. `SharePack` carries what it's of (`subjectType`, `subjectID`), every usable
   headshot cut-out per performer (`Performer.cutouts`, their picture first; the API lists headshots only to whoever may
   change them), the venue's own photos (`venuePhotos`: an event's venue's or a performer's home venue's

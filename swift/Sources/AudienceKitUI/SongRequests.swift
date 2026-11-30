@@ -16,6 +16,7 @@ public struct SongRequestsSection: View {
     private let onWithdraw: @MainActor (SongRequest) async throws -> Void
     private let onSignInNeeded: (() -> Void)?
     private let showsRequestButton: Bool
+    private let searchCatalog: SongRequestSheet.CatalogSearch?
 
     @State private var requesting = false
     @Environment(\.audiencePreset) private var preset
@@ -28,11 +29,16 @@ public struct SongRequestsSection: View {
     ///     shows in the sheet.
     ///   - onWithdraw: takes a request back (``AudienceSession/withdrawSongRequest(id:)``).
     ///   - showsRequestButton: false when the lineup's "+" (``LineupAddition/songRequests(_:action:)``) asks instead.
+    ///   - searchCatalog: searches the venue's licensed catalogue (``AudienceSession/songRequestTracks(venueID:query:)``)
+    ///     when ``AudienceSession/songRequestCatalog(venueID:)`` says it has one: the sheet then picks a track instead
+    ///     of typing one. Pass the draft on with ``AudienceSession/requestSong(venueID:_:)``.
     public init(lineup: VenueLineup, signedIn: Bool = true, title: String? = String(localized: "Song requests"),
                 showsRequestButton: Bool = true,
+                searchCatalog: SongRequestSheet.CatalogSearch? = nil,
                 onRequest: @escaping @MainActor (SongRequestDraft) async throws -> Void,
                 onWithdraw: @escaping @MainActor (SongRequest) async throws -> Void,
                 onSignInNeeded: (() -> Void)? = nil) {
+        self.searchCatalog = searchCatalog
         self.showsRequestButton = showsRequestButton
         self.lineup = lineup
         self.signedIn = signedIn
@@ -61,7 +67,8 @@ public struct SongRequestsSection: View {
             }
             .padding(.horizontal, DesignTokens.Spacing.s4)
             .sheet(isPresented: $requesting) {
-                SongRequestSheet(venueName: lineup.venueName, hostName: window.host?.displayName, submit: onRequest)
+                SongRequestSheet(venueName: lineup.venueName, hostName: window.host?.displayName, searchCatalog: searchCatalog,
+                                 submit: onRequest)
             }
         }
     }
@@ -273,29 +280,40 @@ public struct SongRequestButton: View {
     }
 }
 
-/// The request form: the song, its artist and an optional dedication or word for the host. The server's refusal
-/// shows at the top, the fields kept.
+/// The request form: the song, its artist and an optional dedication or word for the host. At a venue with a licensed
+/// catalogue (its Soundtrack) the song is picked from a search of it instead of typed, so what's asked for is music
+/// the venue can play; staff still decide what plays. The server's refusal shows at the top, the fields kept.
 public struct SongRequestSheet: View {
+    /// Searches the venue's catalogue for a title, an artist, or both.
+    public typealias CatalogSearch = @MainActor (String) async throws -> [SongRequestTrack]
+
     private let venueName: String
     private let hostName: String?
+    private let searchCatalog: CatalogSearch?
     private let submit: @MainActor (SongRequestDraft) async throws -> Void
 
     @State private var title = ""
     @State private var artist = ""
     @State private var note = ""
+    @State private var query = ""
+    @State private var tracks: [SongRequestTrack] = []
+    @State private var searching = false
+    @State private var picked: SongRequestTrack?
     @State private var sending = false
     @State private var refusal: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.audiencePreset) private var preset
     @Environment(\.colorScheme) private var scheme
 
-    public init(venueName: String, hostName: String?, submit: @escaping @MainActor (SongRequestDraft) async throws -> Void) {
+    public init(venueName: String, hostName: String?, searchCatalog: CatalogSearch? = nil,
+                submit: @escaping @MainActor (SongRequestDraft) async throws -> Void) {
         self.venueName = venueName
         self.hostName = hostName
+        self.searchCatalog = searchCatalog
         self.submit = submit
     }
 
-    private var canSubmit: Bool { !sending && !title.trimmed.isEmpty }
+    private var canSubmit: Bool { !sending && (searchCatalog == nil ? !title.trimmed.isEmpty : picked != nil) }
 
     public var body: some View {
         let colors = preset.colors(scheme)
@@ -311,9 +329,13 @@ public struct SongRequestSheet: View {
                     Text(hostName.map { String(localized: "Tonight at \(venueName). \($0) is taking requests.") }
                          ?? String(localized: "Tonight at \(venueName)."))
                         .font(TokenFont.bodySm).foregroundStyle(Color(colors.inkMuted))
-                    RequestField(label: String(localized: "Song"), text: $title, prompt: String(localized: "Song title"), limit: 120)
-                    RequestField(label: String(localized: "Artist"), text: $artist,
-                                 prompt: String(localized: "Who it's by (optional)"), limit: 120)
+                    if searchCatalog != nil {
+                        catalogPicker(colors)
+                    } else {
+                        RequestField(label: String(localized: "Song"), text: $title, prompt: String(localized: "Song title"), limit: 120)
+                        RequestField(label: String(localized: "Artist"), text: $artist,
+                                     prompt: String(localized: "Who it's by (optional)"), limit: 120)
+                    }
                     VStack(alignment: .leading, spacing: DesignTokens.Spacing.s1 + 2) {
                         RequestField(label: String(localized: "Dedication or note"), text: $note,
                                      prompt: String(localized: "For the birthday girl, or a word for the host (optional)"),
@@ -351,8 +373,71 @@ public struct SongRequestSheet: View {
         .interactiveDismissDisabled(sending)
     }
 
+    /// The catalogue search: a field, then the matches to pick one from; the pick stays shown above the note.
+    @ViewBuilder private func catalogPicker(_ colors: DesignTokens.Colors) -> some View {
+        if let picked {
+            HStack(spacing: DesignTokens.Spacing.s3) {
+                Image(systemName: "music.note").foregroundStyle(Color(colors.accent))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(picked.title).font(TokenFont.label).foregroundStyle(Color(colors.ink))
+                    if !picked.artists.isEmpty {
+                        Text(picked.artists.joined(separator: ", ")).font(TokenFont.bodySm)
+                            .foregroundStyle(Color(colors.inkMuted))
+                    }
+                }
+                Spacer()
+                Button(String(localized: "Change")) { self.picked = nil }.font(TokenFont.label)
+            }
+            .padding(DesignTokens.Spacing.s3)
+            .background(Color(colors.surfaceRaised), in: RoundedRectangle(cornerRadius: 12))
+        } else {
+            RequestField(label: String(localized: "Song"), text: $query,
+                         prompt: String(localized: "Search for a song or an artist"), limit: 120)
+                .task(id: query) { await search() }
+            if searching && tracks.isEmpty {
+                ProgressView().frame(maxWidth: .infinity)
+            } else if query.trimmed.count >= 2 && tracks.isEmpty {
+                Text(String(localized: "Nothing found. Try the title or the artist on its own."))
+                    .font(TokenFont.bodySm).foregroundStyle(Color(colors.inkMuted))
+            }
+            ForEach(tracks) { track in
+                Button { picked = track } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title).font(TokenFont.body).foregroundStyle(Color(colors.ink))
+                        if !track.artists.isEmpty {
+                            Text(track.artists.joined(separator: ", ")).font(TokenFont.bodySm)
+                                .foregroundStyle(Color(colors.inkMuted))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(track.songLine)
+            }
+            Text(String(localized: "From \(venueName)'s licensed music. The DJ decides what plays."))
+                .font(TokenFont.bodySm).foregroundStyle(Color(colors.inkMuted))
+        }
+    }
+
+    private func search() async {
+        let text = query.trimmed
+        guard let searchCatalog, text.count >= 2 else { tracks = []; return }
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        guard !Task.isCancelled else { return }
+        searching = true
+        defer { searching = false }
+        do {
+            let found = try await searchCatalog(text)
+            if !Task.isCancelled { tracks = found }
+        } catch {
+            if !Task.isCancelled { tracks = [] }
+        }
+    }
+
     private func send() {
-        let draft = SongRequestDraft(title: title.trimmed, artist: artist.trimmed.nilIfEmpty, note: note.trimmed.nilIfEmpty)
+        let draft = picked.map { SongRequestDraft(track: $0, note: note.trimmed.nilIfEmpty) }
+            ?? SongRequestDraft(title: title.trimmed, artist: artist.trimmed.nilIfEmpty, note: note.trimmed.nilIfEmpty)
         sending = true
         refusal = nil
         Task { @MainActor in

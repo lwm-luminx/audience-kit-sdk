@@ -30,6 +30,19 @@ public enum LoyaltyProviderKind: String, Sendable, Hashable, Codable {
 public enum LoyaltyTokenKind: String, Sendable, Hashable, Codable {
     case stamp = "STAMP"
     case reward = "REWARD"
+    /// One visit toward being a regular (LoyaltyRegulars.swift). Its key changes every week.
+    case visit = "VISIT"
+    /// A regular's pass, shown to staff once.
+    case regular = "REGULAR"
+}
+
+/// What a phone sends to earn a visit.
+public enum LoyaltyVisitProof: String, Sendable, Hashable, Codable {
+    /// The frame it just heard from the venue's presence beacon.
+    case beacon = "BEACON"
+    /// A tap on the venue's tag (``LoyaltyTap``).
+    case tap = "TAP"
+    case beaconAndTap = "BEACON_AND_TAP"
 }
 
 /// One of a program's public keys.
@@ -82,10 +95,17 @@ public struct LoyaltyProgram: Decodable, Sendable, Hashable, Identifiable {
     public let keys: [LoyaltyKey]
     /// The venues that honor it: several for a chain.
     public let venueIDs: [String]
+    /// Visits in this many different weeks make a regular; nil when the program doesn't count visits.
+    public let regularWeeks: Int?
+    /// What a regular's pass earns, in the venue's words.
+    public let regularPerk: String?
+    /// What earns a visit. Nil when the program doesn't count visits, or asks for something this SDK doesn't know.
+    public let regularProof: LoyaltyVisitProof?
 
     public init(id: String, name: String, kind: LoyaltyKind? = .punchCard, provider: LoyaltyProviderKind? = .audienceKit,
                 stampsRequired: Int? = nil, reward: String? = nil, terms: String? = nil, barcodeFormat: String? = nil,
-                vendor: String? = nil, url: String? = nil, keys: [LoyaltyKey] = [], venueIDs: [String] = [])
+                vendor: String? = nil, url: String? = nil, keys: [LoyaltyKey] = [], venueIDs: [String] = [],
+                regularWeeks: Int? = nil, regularPerk: String? = nil, regularProof: LoyaltyVisitProof? = nil)
     {
         self.id = id
         self.name = name
@@ -99,10 +119,14 @@ public struct LoyaltyProgram: Decodable, Sendable, Hashable, Identifiable {
         self.url = url
         self.keys = keys
         self.venueIDs = venueIDs
+        self.regularWeeks = regularWeeks
+        self.regularPerk = regularPerk
+        self.regularProof = regularProof
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, kind, provider, stampsRequired, reward, terms, barcodeFormat, vendor, url, keys, venues
+        case regularWeeks, regularPerk, regularProof
     }
 
     private struct VenueRef: Decodable { var id: String }
@@ -121,6 +145,10 @@ public struct LoyaltyProgram: Decodable, Sendable, Hashable, Identifiable {
         url = try container.decodeIfPresent(String.self, forKey: .url)
         keys = try container.decodeIfPresent([LoyaltyKey].self, forKey: .keys) ?? []
         venueIDs = try (container.decodeIfPresent([VenueRef].self, forKey: .venues) ?? []).map(\.id)
+        regularWeeks = try container.decodeIfPresent(Int.self, forKey: .regularWeeks)
+        regularPerk = try container.decodeIfPresent(String.self, forKey: .regularPerk)
+        regularProof = try container.decodeIfPresent(String.self, forKey: .regularProof)
+            .flatMap(LoyaltyVisitProof.init(rawValue:))
     }
 
     /// The key signing `kind` tokens now.
@@ -193,8 +221,26 @@ public struct LoyaltyHoldings: Codable, Sendable, Hashable {
     /// Reward tokens not yet used.
     public var rewards: [String] = []
     public var pendingReward: LoyaltyPendingReward?
+    /// Visits toward being a regular, each with the key on this phone it was made for.
+    public var visits: [LoyaltyHeldToken] = []
+    /// A regular's passes not yet shown.
+    public var passes: [LoyaltyHeldToken] = []
+    public var pendingRegular: LoyaltyPendingRegular?
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey { case stamps, rewards, pendingReward, visits, passes, pendingRegular }
+
+    // Written by hand so a card saved before visits existed still reads.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        stamps = try container.decodeIfPresent([String].self, forKey: .stamps) ?? []
+        rewards = try container.decodeIfPresent([String].self, forKey: .rewards) ?? []
+        pendingReward = try container.decodeIfPresent(LoyaltyPendingReward.self, forKey: .pendingReward)
+        visits = try container.decodeIfPresent([LoyaltyHeldToken].self, forKey: .visits) ?? []
+        passes = try container.decodeIfPresent([LoyaltyHeldToken].self, forKey: .passes) ?? []
+        pendingRegular = try container.decodeIfPresent(LoyaltyPendingRegular.self, forKey: .pendingRegular)
+    }
 }
 
 /// Where a phone keeps its loyalty tokens. They are bearer tokens: keep them where the app keeps secrets
@@ -241,6 +287,12 @@ public enum LoyaltyError: Error, Sendable, Equatable {
     case notEnoughStamps
     /// The server's answer wasn't one.
     case badResponse
+    /// The wallet was made without ``LoyaltyHolderKeys``, which visits and passes need.
+    case noHolderKeys
+    /// The program doesn't count visits, or asks for proof this phone didn't bring.
+    case noProof
+    /// Visits in fewer different weeks than a regular takes.
+    case notEnoughVisits
 }
 
 /// A stamp code staff show: `AKG1.<program ID>.<secret>`.
@@ -280,7 +332,7 @@ public struct LoyaltyTokenService: Sendable {
         }
     }
 
-    struct Signed: Decodable { var keyId: String; var blindSignature: String }
+    struct Signed: Decodable { var keyId: String; var blindSignature: String?; var blindSignatures: [String]? }
     private struct Refused: Decodable { var error: String; var message: String? }
 
     func stamp(grant: String, blinded: Data) async throws -> (keyID: String, blindSignature: Data) {
@@ -295,6 +347,12 @@ public struct LoyaltyTokenService: Sendable {
     }
 
     private func post(_ path: String, _ body: [String: Any]) async throws -> (keyID: String, blindSignature: Data) {
+        let (keyID, signatures) = try await postForSignatures(path, body)
+        guard let signature = signatures.first else { throw LoyaltyError.badResponse }
+        return (keyID, signature)
+    }
+
+    func postForSignatures(_ path: String, _ body: [String: Any]) async throws -> (keyID: String, signatures: [Data]) {
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.httpMethod = "POST"
         request.httpShouldHandleCookies = false
@@ -311,10 +369,14 @@ public struct LoyaltyTokenService: Sendable {
             throw LoyaltyRefusal(reason: refused.error, message: refused.message ?? "")
         }
         guard (response as? HTTPURLResponse)?.statusCode == 200,
-              let signed = try? decoder.decode(Signed.self, from: data),
-              let signature = Data(base64Encoded: signed.blindSignature)
+              let signed = try? decoder.decode(Signed.self, from: data)
         else { throw LoyaltyError.badResponse }
-        return (signed.keyId.lowercased(), signature)
+        let signatures = (signed.blindSignatures ?? [signed.blindSignature].compactMap { $0 })
+            .compactMap { Data(base64Encoded: $0) }
+        guard !signatures.isEmpty, signatures.count == (signed.blindSignatures?.count ?? 1) else {
+            throw LoyaltyError.badResponse
+        }
+        return (signed.keyId.lowercased(), signatures)
     }
 }
 
@@ -336,12 +398,17 @@ public struct LoyaltyCard: Sendable, Hashable {
 /// The guest's loyalty cards: collects stamps, trades a full card for a reward, and hands out the reward to show.
 /// Everything it knows is in its ``LoyaltyTokenStore`` on this phone.
 public actor LoyaltyWallet {
-    private let service: LoyaltyTokenService
-    private let store: any LoyaltyTokenStore
+    let service: LoyaltyTokenService
+    let store: any LoyaltyTokenStore
+    /// Makes the keys that tie visits and passes to this phone; nil for a wallet that only keeps punch cards.
+    let holderKeys: (any LoyaltyHolderKeys)?
 
-    public init(service: LoyaltyTokenService, store: any LoyaltyTokenStore) {
+    public init(service: LoyaltyTokenService, store: any LoyaltyTokenStore,
+                holderKeys: (any LoyaltyHolderKeys)? = nil)
+    {
         self.service = service
         self.store = store
+        self.holderKeys = holderKeys
     }
 
     /// The card for `program`, counting only stamps its current keys still honor.
@@ -420,22 +487,22 @@ public actor LoyaltyWallet {
         try store.save(holdings, programID: program.id)
     }
 
-    private func honored(_ tokens: [String], by program: LoyaltyProgram) -> [String] {
+    func honored(_ tokens: [String], by program: LoyaltyProgram) -> [String] {
         let keys = Set(program.keys.map { $0.id.lowercased() })
         return tokens.filter { text in LoyaltyToken(text).map { keys.contains($0.keyID) } ?? false }
     }
 
-    private func blindToken(_ program: LoyaltyProgram, _ kind: LoyaltyTokenKind) throws
+    func blindToken(_ program: LoyaltyProgram, _ kind: LoyaltyTokenKind, nonce: Data? = nil) throws
         -> (key: LoyaltyKey, nonce: Data, pending: BlindRSA.Pending)
     {
         guard let key = program.issuingKey(kind), let publicKey = try? BlindRSA.PublicKey(base64: key.publicKey)
         else { throw LoyaltyError.noKey }
-        let nonce = BlindRSA.randomBytes(LoyaltyToken.nonceSize)
+        let nonce = nonce ?? BlindRSA.randomBytes(LoyaltyToken.nonceSize)
         guard let message = LoyaltyToken.message(keyID: key.id, nonce: nonce) else { throw LoyaltyError.noKey }
         return (key, nonce, BlindRSA.blind(message, for: publicKey))
     }
 
-    private func finish(_ pending: BlindRSA.Pending, key: LoyaltyKey, nonce: Data,
+    func finish(_ pending: BlindRSA.Pending, key: LoyaltyKey, nonce: Data,
                         answer: (keyID: String, blindSignature: Data)) throws -> LoyaltyToken
     {
         // Signed with another key (it rotated between reading the program and asking): nothing usable.
@@ -448,22 +515,26 @@ public actor LoyaltyWallet {
 // MARK: - Reading programs
 
 extension Queries {
-    static let venueLoyalty = """
-    query VenueLoyalty($id: ID!) {
-      venues {
-        venue(id: $id) {
-          id
-          loyalty {
-            programs {
-              id name kind provider stampsRequired reward terms barcodeFormat vendor url
-              keys { id kind publicKey issuing }
-              venues { id }
+    /// `regulars` adds the fields an API older than regulars by beacon doesn't have.
+    static func venueLoyalty(regulars: Bool) -> String {
+        """
+        query VenueLoyalty($id: ID!) {
+          venues {
+            venue(id: $id) {
+              id
+              loyalty {
+                programs {
+                  id name kind provider stampsRequired reward terms barcodeFormat vendor url
+                  \(regulars ? "regularWeeks regularPerk regularProof" : "")
+                  keys { id kind publicKey issuing }
+                  venues { id }
+                }
+              }
             }
           }
         }
-      }
+        """
     }
-    """
 }
 
 struct VenueLoyaltyResponse: Decodable, Sendable {
@@ -478,13 +549,18 @@ extension AudienceSession {
     /// The loyalty programs a venue honors: empty when it has none, or its audience doesn't run the loyalty module.
     /// Reading them says nothing about the reader's card, which never leaves the phone.
     public func loyaltyPrograms(venueID: String) async throws -> [LoyaltyProgram] {
-        do {
-            let response = try await graphQL(Queries.venueLoyalty, variables: ["id": .string(venueID)],
-                                             operationName: "VenueLoyalty", as: VenueLoyaltyResponse.self)
-            return response.venues?.venue?.loyalty?.programs ?? []
-        } catch let error as AudienceKitError where error.code == "undefinedField" {
-            return []
+        // Newest first: an API from before regulars doesn't know those fields, and one without loyalty knows none.
+        for regulars in [true, false] {
+            do {
+                let response = try await graphQL(Queries.venueLoyalty(regulars: regulars),
+                                                 variables: ["id": .string(venueID)],
+                                                 operationName: "VenueLoyalty", as: VenueLoyaltyResponse.self)
+                return response.venues?.venue?.loyalty?.programs ?? []
+            } catch let error as AudienceKitError where error.code == "undefinedField" {
+                continue
+            }
         }
+        return []
     }
 
     /// The token calls for this session's API, which run without the session (``LoyaltyTokenService``).

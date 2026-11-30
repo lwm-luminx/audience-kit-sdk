@@ -8685,9 +8685,22 @@ type EquipmentTrack {
   reportedAt: ISO8601DateTime!
 
   """
+  reportedAt to the millisecond, in ms since 1970: run lyrics from positionMs at
+  this time, not the whole second reportedAt gives. Null on an older report.
+  """
+  reportedAtMs: Float
+
+  """
   Equipment adapter, such as alphatheta-connect.
   """
   source: String
+
+  """
+  When the venue's music service started the song, in ms since 1970 by the
+  server's clock (Soundtrack's startedAt): with serverTimeMs, the most exact
+  clock for lyrics. Null for a device's report.
+  """
+  startedAtMs: Float
 
   """
   Track title.
@@ -15578,6 +15591,22 @@ interface IVenueMusic @mixin(extensionKey: "music", field: "music", null: false,
   playlist tonight.
   """
   queue: VenueMusicQueue
+
+  """
+  The server's clock now, in ms since 1970. A screen asks a few times and keeps
+  the answer with the shortest round trip to learn how far its own clock is off,
+  then runs lyrics from startedAtMs or reportedAtMs on the server's time.
+  """
+  serverTimeMs: Float!
+
+  """
+  Whether sing-along screens may show lyrics in time with the venue's business
+  music service (Soundtrack, Rockbot). Off until the venue records a license
+  from that service covering karaoke: Soundtrack says timing lyrics to its
+  playback needs a dedicated karaoke license. While off, the venue's devices get
+  the service's song without its position, length or ISRC, and no words for it.
+  """
+  serviceLyrics: Boolean!
 }
 
 """
@@ -18254,6 +18283,26 @@ type LoyaltyProgram {
   provider: LoyaltyProvider!
 
   """
+  What a regular's pass earns, in the venue's words.
+  """
+  regularPerk: String
+
+  """
+  What earns a visit; null when the program doesn't count visits.
+  """
+  regularProof: LoyaltyVisitProof
+
+  """
+  Visits in this many different weeks make a regular; null when the program doesn't count visits.
+  """
+  regularWeeks: Int
+
+  """
+  How many weeks back a visit still counts.
+  """
+  regularWindowWeeks: Int
+
+  """
   What a full card earns, e.g. A free well drink.
   """
   reward: String
@@ -18309,6 +18358,11 @@ What a loyalty key signs.
 """
 enum LoyaltyTokenKind {
   """
+  A regular's pass, shown to staff. Works once.
+  """
+  REGULAR
+
+  """
   A full card's reward, shown to staff.
   """
   REWARD
@@ -18317,6 +18371,32 @@ enum LoyaltyTokenKind {
   One stamp on a punch card.
   """
   STAMP
+
+  """
+  One visit, earned by hearing the venue's presence beacon. The key changes
+  every week, and visits in enough different weeks make a regular.
+  """
+  VISIT
+}
+
+"""
+What a phone sends to earn a visit toward being a regular (doc/LOYALTY.md).
+"""
+enum LoyaltyVisitProof {
+  """
+  The frame it just heard from the venue's presence beacon.
+  """
+  BEACON
+
+  """
+  Both.
+  """
+  BEACON_AND_TAP
+
+  """
+  A tap on the venue's tag: one touch, one visit.
+  """
+  TAP
 }
 
 """
@@ -32065,6 +32145,22 @@ type VenueMusicView implements IVenueMusic {
   playlist tonight.
   """
   queue: VenueMusicQueue
+
+  """
+  The server's clock now, in ms since 1970. A screen asks a few times and keeps
+  the answer with the shortest round trip to learn how far its own clock is off,
+  then runs lyrics from startedAtMs or reportedAtMs on the server's time.
+  """
+  serverTimeMs: Float!
+
+  """
+  Whether sing-along screens may show lyrics in time with the venue's business
+  music service (Soundtrack, Rockbot). Off until the venue records a license
+  from that service covering karaoke: Soundtrack says timing lyrics to its
+  playback needs a dedicated karaoke license. While off, the venue's devices get
+  the service's song without its position, length or ISRC, and no words for it.
+  """
+  serviceLyrics: Boolean!
 }
 
 """

@@ -58,6 +58,8 @@ await client.signInWithFacebookCode(code, redirectUri, device);
 await client.signInWithGoogle(idToken, device, { accessToken });
 await client.signInWithApple({ identityToken, authorizationCode, nonce }, device);
 await client.signInWithReviewCode("REVIEW-1", device);
+// your app already has accounts: a JWT it signed for this person, once the audience trusts your issuer
+await client.signInWithAppToken(appToken, device);
 
 console.log(`Signed in as ${session.userId} in audience ${session.audienceId}`);
 ```

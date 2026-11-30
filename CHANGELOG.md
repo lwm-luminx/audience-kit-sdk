@@ -19,6 +19,16 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   StaffKit: `VenueManagementClient.loyaltyDesk(venueID:)`, `grantLoyaltyStamp(programID:venueID:)` and
   `redeemLoyaltyReward(code:venueID:)` for whoever works the door. The schema copies in `graphql/` are the API's as of
   its loyalty branch.
+- Sign-in with a token the host app issued, for apps that already have their own accounts: Swift
+  `AudienceSession.signIn(appToken:device:)`, Kotlin `AudienceKitClient.signInWithAppToken(appToken, device)`. The app
+  signs a short-lived JWT for the person (`iss`, `sub`, `aud`, `exp`, and `jti` when the audience asks for one-time
+  tokens) and the API trades it for an AudienceKit session in that audience only, once the audience has added the app
+  as a trusted issuer in the admin console. A refused token is `SIGN_IN_REJECTED`. Needs the API's
+  `POST /v1/token/exchange` (audience_kit_api, "App sign-in").
+- Swift: Backstage's Tip poster. A performer's `SharePack` carries their tip links (`tips`: Cash App, Venmo, PayPal
+  with the handle as fans type it, at most three), picture (`photoUrl`) and home venue's name (`homeVenueName`), each
+  from its own best-effort query since `tipping` and `venues` are modules. `tipBannerUrl` is the band across the top:
+  the newest painted background, else the venue's first photo, never the performer's own banner (audience_kit_api #1129).
 - Swift: Arbiter's embedding models carry their license (`EmbeddingModelSpec.license`), and `EmbeddingCatalog` offers
   only those whose license allows commercial use (`commercialLicenses`: MIT, Apache-2.0, Gemma). NVIDIA's
   Llama-Embed-Nemotron-8B (non-commercial) is gone from the list.

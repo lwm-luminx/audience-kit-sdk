@@ -203,6 +203,38 @@ class SignInTest {
     }
 
     @Test
+    fun exchangesATokenTheAppIssuedAndStoresTheSession() = runTest {
+        val stub = StubTransport {
+            StubTransport.json(200, """{"token":"jwt-app","userId":"u-app","audienceId":"$AUDIENCE_ID","role":"member","endpoint":"https://api.audiencekit.test/graphql"}""")
+        }
+        val (client, store) = makeClient(stub, token = null)
+
+        val result = client.signInWithAppToken("app-jwt", device)
+
+        assertEquals("u-app", result.userId)
+        assertEquals("jwt-app", store.loadToken())
+        val request = stub.requests.single()
+        assertEquals("/v1/token/exchange", request.path)
+        assertNull(request.header("Authorization"))
+        val body = request.jsonBody()
+        assertEquals("app-jwt", body.string("subject_token"))
+        assertEquals("hotmess.admin.audiencekit.com", body.string("host"))
+        assertEquals("device-1", body["device"]!!.jsonObject["identifier"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun aRefusedAppTokenIsARejectedSignInWithTheApisReason() = runTest {
+        val stub = StubTransport {
+            StubTransport.json(401, """{"error":"UNAUTHENTICATED","message":"That token was already used","reason":"replayed"}""")
+        }
+        val (client, store) = makeClient(stub, token = null)
+
+        val error = assertFailsWith<AudienceKitException.SignInRejected> { client.signInWithAppToken("app-jwt", device) }
+        assertEquals("That token was already used", error.message)
+        assertNull(store.loadToken())
+    }
+
+    @Test
     fun sendsTheGoogleAccessTokenForOtherEmails() = runTest {
         val stub = StubTransport {
             StubTransport.json(200, """{"token":"jwt-google","userId":"u-google","audienceId":"$AUDIENCE_ID","role":"member","endpoint":"https://api.audiencekit.test/graphql"}""")

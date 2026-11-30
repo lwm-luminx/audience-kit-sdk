@@ -169,6 +169,25 @@ class AudienceSession
     }
 
     /**
+     * Signs in with a token your own app issued, for an app that already has accounts: your backend signs a
+     * short-lived JWT for the signed-in person, and this trades it for an AudienceKit session and stores it
+     * (`POST /v1/token/exchange`). The audience must trust your issuer first (the console's Settings, App sign-in).
+     * The token carries the `iss` and `aud` set there, your stable ID for the person as `sub`, an `exp` a few
+     * minutes away and, unless the audience turned one-time tokens off, a fresh `jti`: mint a new token for every
+     * call. A token the API refuses throws {@see AudienceKitException::CODE_SIGN_IN_REJECTED}.
+     */
+    public function signInWithAppToken(string $appToken, DeviceDescription $device): Credential
+    {
+        $body = array_filter([
+            'subject_token' => $appToken,
+            'host' => $this->configuration->host,
+            'device' => $device->toArray(),
+        ], static fn ($value) => $value !== null);
+
+        return $this->signIn('/v1/token/exchange', $body, false);
+    }
+
+    /**
      * Connects a Google account to the signed-in account, so Google signs in to it from then on, and stores the
      * session the API answers with. A refusal throws {@see AudienceKitException::CODE_SIGN_IN_FAILED} with the API's
      * reason and keeps the current session.

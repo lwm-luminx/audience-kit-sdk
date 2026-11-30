@@ -210,6 +210,28 @@ public class AudienceKitClient(
     )
 
     /**
+     * Signs in with a token your own app issued, for an app that already has accounts: your backend signs a
+     * short-lived JWT for the signed-in person, and this trades it for an AudienceKit session and stores it
+     * (`POST /v1/token/exchange`). Nobody signs in twice.
+     *
+     * The audience must trust your issuer first (the console's Settings, App sign-in). The token carries the `iss` and
+     * `aud` set there, your stable ID for the person as `sub`, an `exp` a few minutes away and, unless the audience
+     * turned one-time tokens off, a fresh `jti`: mint a new token for every call. The account belongs to this audience
+     * alone and is found by your issuer and `sub`, never by email.
+     *
+     * A token the API refuses (expired, wrong `aud`, already used, an issuer it doesn't trust) throws
+     * [AudienceKitException.SignInRejected].
+     */
+    public suspend fun signInWithAppToken(appToken: String, device: DeviceDescription): SignInResult =
+        exchange(
+            "/v1/token/exchange",
+            encodeJson.encodeToString(
+                AppTokenSignInRequest.serializer(),
+                AppTokenSignInRequest(subjectToken = appToken, host = configuration.host, device = device),
+            ).toByteArray(),
+        )
+
+    /**
      * Connects a Google account to the signed-in account, so Google signs in to it from then on, and stores the session
      * the API answers with (for the account that now has Google; when the Google account already had its own account,
      * the two became one). Use it when someone who signed in with Facebook or Apple wants Google too, whatever email
@@ -1202,6 +1224,13 @@ internal data class GuestSignInRequest(
 @Serializable
 internal data class ReviewSignInRequest(
     val code: String,
+    val host: String? = null,
+    val device: DeviceDescription,
+)
+
+@Serializable
+internal data class AppTokenSignInRequest(
+    @SerialName("subject_token") val subjectToken: String,
     val host: String? = null,
     val device: DeviceDescription,
 )

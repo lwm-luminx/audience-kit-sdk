@@ -354,6 +354,18 @@ export class AudienceKitClient {
   }
 
   /**
+   * Signs in with a token your own app issued, for an app that already has accounts: your backend signs a short-lived
+   * JWT for the signed-in person, and this trades it for an AudienceKit session and stores it
+   * (`POST /v1/token/exchange`). The audience must trust your issuer first (the console's Settings, App sign-in). The
+   * token carries the `iss` and `aud` set there, your stable ID for the person as `sub`, an `exp` a few minutes away
+   * and, unless the audience turned one-time tokens off, a fresh `jti`: mint a new token for every call. A token the
+   * API refuses throws `SIGN_IN_REJECTED`.
+   */
+  signInWithAppToken(appToken: string, device: DeviceDescription): Promise<SignInResult> {
+    return this.exchange("/v1/token/exchange", { subject_token: appToken, host: this.configuration.host, device: this.deviceBody(device) });
+  }
+
+  /**
    * Exchanges a Google OAuth access token (from Google Identity Services' token client, which gives a browser no ID
    * token) for an AudienceKit session and stores it. The API checks the token was issued to one of its client IDs.
    */

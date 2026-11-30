@@ -23,6 +23,7 @@ models in `AudienceKit\Model`. Every call can throw `AudienceKitException`.
 | `signInWithFacebookToken($accessToken, $device)` | `Credential` | Trades a Facebook user access token. |
 | `signInWithFacebookCode($code, $redirectUri, $device, ?$facebookAppId)` | `Credential` | Trades the code from Facebook's OAuth dialog. |
 | `signInWithGoogle($idToken, $device, ?$name, ?$accessToken)` | `Credential` | Trades a Google ID token. |
+| `signInWithAppToken($appToken, $device)` | `Credential` | Trades a JWT your own app issued, once the audience trusts your issuer. |
 | `signInWithApple($identityToken, $device, ?$authorizationCode, ?$redirectUri, ?$nonce, ?$firstName, ?$lastName)` | `Credential` | Trades a Sign in with Apple credential. `signInWithAppleIdentityToken()` is the shorter form. |
 | `signInWithReviewCode($code, $device)` | `Credential` | Signs an App Reviewer in while the audience is in review. |
 | `connectFacebook($code, $redirectUri, $device)`, `connectGoogle($idToken, $device)` | `Credential` | Adds a provider to the signed-in account. |

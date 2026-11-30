@@ -184,13 +184,20 @@ async def test_async_service_session_is_traded_again_after_a_refusal(api: FakeAP
 
 def test_google_review_and_apple_sign_in(anonymous: Client, api: FakeAPI) -> None:
     session = {"token": "t", "userId": "u", "audienceId": AUDIENCE_ID, "role": "member", "endpoint": ENDPOINT}
-    for path in ("/v1/token/google", "/v1/token/review", "/v1/token/apple", "/v1/token/refresh"):
+    for path in ("/v1/token/google", "/v1/token/review", "/v1/token/apple", "/v1/token/refresh", "/v1/token/exchange"):
         api.rest[f"POST {path}"] = httpx.Response(200, json=session)
     anonymous.sign_in_with_google("id-token", DEVICE, access_token="at")
     assert api.last_body == {
         "id_token": "id-token",
         "device": {"identifier": "server-1", "type": "python"},
         "access_token": "at",
+        "host": "hotmess.social",
+    }
+    anonymous.sign_in_with_app_token("app-jwt", DEVICE)
+    assert api.last.url.path == "/v1/token/exchange"
+    assert api.last_body == {
+        "subject_token": "app-jwt",
+        "device": {"identifier": "server-1", "type": "python"},
         "host": "hotmess.social",
     }
     anonymous.connect_google("id-2", DEVICE)
@@ -205,10 +212,11 @@ def test_google_review_and_apple_sign_in(anonymous: Client, api: FakeAPI) -> Non
 
 async def test_async_sign_in(api: FakeAPI) -> None:
     session = {"token": "t", "userId": "u", "audienceId": AUDIENCE_ID, "role": "member", "endpoint": ENDPOINT}
-    for path in ("/v1/token/google", "/v1/token/review", "/v1/token/apple", "/v1/token/refresh"):
+    for path in ("/v1/token/google", "/v1/token/review", "/v1/token/apple", "/v1/token/refresh", "/v1/token/exchange"):
         api.rest[f"POST {path}"] = httpx.Response(200, json=session)
     client = AsyncClient(Configuration(host="hotmess.social"), http=httpx.AsyncClient(transport=api.transport()))
     await client.sign_in_with_google("id", DEVICE, name="Sam")
+    assert (await client.sign_in_with_app_token("app-jwt", DEVICE)).user_id == "u"
     await client.connect_google("id", DEVICE)
     await client.sign_in_with_review_code("R", DEVICE)
     await client.sign_in_with_apple("apple", DEVICE, first_name="Sam")

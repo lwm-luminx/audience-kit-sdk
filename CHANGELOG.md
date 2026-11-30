@@ -5,6 +5,18 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: board layouts and venue screen themes (audience_kit_api doc/VENUE_DISPLAYS.md, "Layouts and venue themes").
+  A board entry has `layout` (`StaffBoardLayout`: Classic, Timeline, Spotlight, Custom), `chatSide` and `layoutId`,
+  sent only when set so older servers still take a plain board. `venueScreenLook(venueID:displayID:)` reads the
+  venue's `StaffScreenTheme` (colours, type style, logo and corner, overlay), its `StaffScreenLayout`s (blocks on a
+  grid, with the server's rules in `problem()` and `fits(_:)`) and the display's board styles, in its own query so a
+  server from before them only loses the look; `StaffVenueDisplay.applying(_:)` puts the styles on the ranking.
+  `saveVenueScreenTheme`, `saveVenueScreenLayout`, `deleteVenueScreenLayout`, `venueDisplayGroupStyles`.
+- Node: Velvet screens on Samsung TVs draw the venue's screen theme. `Velvet.Queries.screenLook` reads the theme and
+  the display's board chat side (its own query, so a server from before themes only loses the look), and
+  `tvLook(response, displayId)` turns it into the cast receiver's `theme` and `chatSide`, to spread into `tvBoard`'s
+  message. `graphql/staff*_schema.graphql` gain the theme fields (audience_kit_api #1179).
+- Swift: `VenueCastBoard.theme` and `chatSide` send the venue's screen theme to the cast receiver.
 - Swift: team trivia (0.121.0; audience_kit_api team mode). `TriviaRound` reads `teams`, `lockIns` (each team
   tonight, whether it locked in and, once revealed, whether it was right) and `myTeamAnswer`; `VenueShow` reads
   tonight's `teams`, `myTeam` and `standings` (`TriviaStandings`: rounds, and per team rank, previous rank, total and

@@ -43,6 +43,10 @@ public struct VenueCastBoard {
     public var posters: [MarqueeEventPoster] = []
     /// The venue's social profiles, for the follow-us slide after each round of posters (`MarqueeSocial`).
     public var social: [MarqueeSocialProfile] = []
+    /// The venue's screen theme (`venueScreenLook`), which the receiver draws: colours, type, logo and overlay.
+    public var theme: StaffScreenTheme = .standard
+    /// Which side of the board the chat sits on.
+    public var chatSide: StaffChatSide = .right
     /// Whether the TV shows the room: only when the device may moderate it, and not once the room turns it away.
     public private(set) var chat: Bool
     private var messages: [VenueChatMessage] = []
@@ -102,6 +106,8 @@ public struct VenueCastBoard {
             },
         ]
         if let join = venueShortLink(venue.id) { board["join"] = join }
+        if let drawn = castTheme { board["theme"] = drawn }
+        if chatSide == .left { board["chatSide"] = chatSide.rawValue }
         if let slogans, slogans.marqueeSlogans {
             var settings: [String: Any] = ["adult": slogans.adultVenue]
             if !slogans.hiddenSlogans.isEmpty { settings["hidden"] = slogans.hiddenSlogans }
@@ -126,6 +132,25 @@ public struct VenueCastBoard {
     }
 
     /// The message as JSON text, for the Cast channel.
+    /// The theme as the receiver reads it (hotmess.social #201; SDK node `tvLook`), or nil when nothing is set.
+    var castTheme: [String: Any]? {
+        func hex(_ text: String?) -> String? {
+            guard let (r, g, b) = StaffScreenTheme.rgb(text) else { return nil }
+            return String(format: "#%02x%02x%02x", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
+        }
+        var drawn: [String: Any] = [:]
+        if let accent = hex(theme.accentColor) { drawn["accent"] = accent }
+        if let second = hex(theme.secondColor) { drawn["second"] = second }
+        if let background = hex(theme.backgroundColor) { drawn["background"] = background }
+        if theme.font != .system { drawn["font"] = theme.font.rawValue }
+        if let logo = theme.logoUrl, isWebURL(logo) {
+            drawn["logo"] = logo
+            drawn["logoCorner"] = theme.logoCorner.rawValue
+        }
+        if let overlay = theme.overlayUrl, isWebURL(overlay) { drawn["overlay"] = overlay }
+        return drawn.isEmpty ? nil : drawn
+    }
+
     public func text(venue: Venue, events: [String], at now: Date = Date()) -> String? {
         guard let data = try? JSONSerialization.data(withJSONObject: message(venue: venue, events: events, at: now),
                                                      options: [.sortedKeys]) else { return nil }

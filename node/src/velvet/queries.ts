@@ -28,6 +28,15 @@ export const marqueePosters = `query VelvetTvMarqueePosters($id: ID!) { venues {
   marqueeSlogans adultVenue marqueeHiddenSlogans marqueePosters { id image adult }
 } } }`;
 
+/**
+ * The venue's screen theme and each display's board style, asked on its own so a server from before themes only
+ * fails this query (the board then draws as it always has). Swift's `venueScreenLook` asks the same.
+ */
+export const screenLook = `query VelvetTvScreenLook($id: ID!) { venues { venue(id: $id) {
+  screenTheme { accentColor secondColor backgroundColor font logoUrl logoCorner overlayUrl }
+  displays { id ranking { type chatSide } }
+} } }`;
+
 const displayFields = `id name kind off nowPlaying ranking { type slideshowId slideId seconds photos chatSize }`;
 
 /** This screen's display, made the first time with the default ranking. */

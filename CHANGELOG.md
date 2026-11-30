@@ -5,6 +5,9 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: Arbiter's embedding models carry their license (`EmbeddingModelSpec.license`), and `EmbeddingCatalog` offers
+  only those whose license allows commercial use (`commercialLicenses`: MIT, Apache-2.0, Gemma). NVIDIA's
+  Llama-Embed-Nemotron-8B (non-commercial) is gone from the list.
 - Swift: the server's switch for which networks to offer linking for (`SocialAccountsClient.availability()`,
   `offeredProviders()`, `SocialLinkAvailability`): App Store installs get `socialLinkProviders`, TestFlight, App Review
   and Xcode installs `socialLinkSandboxProviders`. A server without the switch offers none. Needs audience_kit_api #1118.

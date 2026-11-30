@@ -272,6 +272,20 @@ export class WebsiteClient {
     }
   }
 
+  /**
+   * A share link's card with what the App Clip shows before sign-in (`GET /v1/share?view=clip`): for a performer
+   * (`/people/<id>`), `clip.tipping` and `clip.links` (their Cash App, Venmo and PayPal tip links); for a venue or event,
+   * tonight's cover. Answers like `shareLink`; never cached by the API.
+   */
+  async clipView<T = Json>(path: string, host?: string): Promise<Models.ShareLinkAnswer<T>> {
+    try {
+      return { status: 200, card: await this.json<T>("/v1/share", { query: { path, host: this.host(host), view: "clip" } }) };
+    } catch (error) {
+      if (error instanceof AudienceKitError && error.status !== undefined) return { status: error.status, card: null };
+      throw error;
+    }
+  }
+
   /** A Ping's invitation (`GET /v1/share/invitation`), for its signed link; null when it ended or isn't there. */
   async invitation<T = Json>(pingId: string, signature: string, host?: string): Promise<T | null> {
     try {

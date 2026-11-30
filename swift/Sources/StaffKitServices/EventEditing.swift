@@ -64,6 +64,8 @@ public struct StaffKaraokeNight: Decodable, Sendable {
     public let sessionCode: String?
     public let ownSessionCode: String?
     public let joinUrl: String?
+    /// Where the venue's sign-up QR sends singers: our event's karaoke page (API Event.karaoke.scanUrl).
+    public let scanUrl: String?
 }
 
 /// Shared by event and series editors. Venue control explicitly clears an old session override.

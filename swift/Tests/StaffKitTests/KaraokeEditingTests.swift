@@ -61,7 +61,17 @@ private func karaokeEvent(_ karaoke: String, hosts: [String] = []) throws -> Ven
 @Test func aKaraFunNightWithASessionSaysWhereToJoin() throws {
     let night = try karaokeEvent(#"{"providerName":"KaraFun","sessionCode":"123456","joinUrl":"https://kfun.cc/123456"}"#,
                                  hosts: ["Dalton"])
-    #expect(night.karaokeSignUp == "Sign up to sing at kfun.cc/123456")
+    #expect(night.karaokeSignUp == "Sign up to sing via KaraFun")
+}
+
+@Test func aKaraFunNightsQROpensOurKaraokePageAndItsLineHasNoURL() throws {
+    let night = try karaokeEvent(#"{"providerName":"KaraFun","sessionCode":"123456","joinUrl":"https://www.karafun.com/123456/","scanUrl":"https://hotmess.social/events/e1/karaoke"}"#)
+    #expect(night.karaokeScanURL?.absoluteString == "https://hotmess.social/events/e1/karaoke")
+    #expect(night.karaokeSignUp == "Sign up to sing via KaraFun")
+    let codeOnly = try karaokeEvent(#"{"providerName":"KaraFun","sessionCode":"123456","joinUrl":null,"scanUrl":"https://hotmess.social/events/e1/karaoke"}"#)
+    #expect(codeOnly.karaokeScanURL == nil)
+    #expect(codeOnly.karaokeSignUp == "Sign up to sing via KaraFun with code 123456")
+    #expect(try karaokeEvent(#"{"providerName":"Sing-along","sessionCode":null}"#).karaokeScanURL == nil)
 }
 
 @Test func aSingAlongNightHasNoSignUp() throws {

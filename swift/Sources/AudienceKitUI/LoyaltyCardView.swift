@@ -87,14 +87,23 @@ public enum LoyaltyCardAction: Sendable, Hashable {
 public struct LoyaltyCardView: View {
     private let state: LoyaltyHeldCard
     private let onAction: @MainActor (LoyaltyCardAction) async -> Void
+    private let regularPass: (@MainActor () async -> String?)?
     @State private var showing: String?
     @State private var busy = false
 
     @Environment(\.audiencePreset) private var preset
     @Environment(\.colorScheme) private var scheme
 
-    public init(state: LoyaltyHeldCard, onAction: @escaping @MainActor (LoyaltyCardAction) async -> Void) {
+    /// - Parameters:
+    ///   - state: the card as the phone holds it.
+    ///   - regularPass: makes the code for a regular's pass (``LoyaltyWallet/passToShow(program:at:)``). It is signed
+    ///     on the spot and good for about a minute, so it is asked for when the guest taps Show. Nil hides the button.
+    ///   - onAction: does what the guest asked and passes the new state back in.
+    public init(state: LoyaltyHeldCard, regularPass: (@MainActor () async -> String?)? = nil,
+                onAction: @escaping @MainActor (LoyaltyCardAction) async -> Void)
+    {
         self.state = state
+        self.regularPass = regularPass
         self.onAction = onAction
     }
 
@@ -225,7 +234,11 @@ public struct LoyaltyCardView: View {
             }
             Text(String(localized: "\(min(state.regularWeeks, weeks)) of \(weeks) weeks as a regular"))
                 .font(TokenFont.bodySm).foregroundStyle(Color(colors.inkMuted))
-            if state.regularPasses == 0, state.regularWeeks >= weeks {
+            if state.regularPasses > 0, let regularPass {
+                button(String(localized: "Show your regular's pass"), systemImage: "qrcode", primary: false) {
+                    showing = await regularPass()
+                }
+            } else if state.regularPasses == 0, state.regularWeeks >= weeks {
                 button(String(localized: "Get your regular's passes"), systemImage: "person.badge.shield.checkmark",
                        primary: false) { await run(.becomeRegular) }
             }

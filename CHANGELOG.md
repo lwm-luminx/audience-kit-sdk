@@ -5,6 +5,18 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift and Kotlin: regulars (0.120.0; the API's doc/LOYALTY.md, "Regulars by beacon" and "Countersigns"). A guest
+  proves they are a regular and nobody keeps track of their visits. `LoyaltyProgram` reads `regularWeeks`,
+  `regularPerk` and `regularProof` (falling back on an older API). `LoyaltyWallet.collectVisit` trades what the
+  program asks for (the presence beacon's frame, a `LoyaltyTap` read from the bar's tag, or both) for a blind-signed
+  visit, one a week; `becomeRegular` trades visits from enough different weeks for eight one-time passes (an
+  unfinished trade is sent again unchanged); `passToShow` gives the text staff scan, good for about a minute, and
+  `removePass` forgets it. So that a visit or a pass can't be handed to another phone, each is tied to its own
+  one-time P-256 key that can't be copied out (`LoyaltyHolderKeys`: `SecureEnclaveLoyaltyKeys` on Apple devices,
+  `KeystoreLoyaltyHolderKeys` in `audiencekit-android`): the token's nonce is a hash of the public key, and spending
+  it takes a signature from the private one. The binding is checked against the server's vectors in both SDKs.
+  `SecureEnclaveLoyaltyKeys` and `KeystoreLoyaltyHolderKeys` have not been built or run on a device yet.
+  `graphql/schema.graphql` is the API's as of its next branch.
 - Swift: sing-along lyrics on a music service's song to the millisecond. `VenueTrackTiming` reads `startedAtMs` and
   `reportedAtMs` (falling back on older APIs), and `clock(serverOffset:)` runs from the service's own start time;
   `venueServerClockOffset(venueID:)` measures how far the server's clock is off this device's (shortest of a few

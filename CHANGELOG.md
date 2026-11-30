@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: food and drink pickup on venue screens (0.120.0; audience_kit_api doc/PICKUP_ORDERS.md). `pickupBoard(venueID:)`
+  reads `VenuePickupBoard` (ready orders, what's being made, the 20-second ready `banners`, `orderURL` for the screen's
+  one code); `startPickupOrder`, `markPickupOrderReady` (by number or id), `closePickupOrder`; the order screen's menu
+  with `menuItems`, `saveMenuItem`, `removeMenuItem`. `StaffVenueDisplay.Screen` gains `.pickup` and `.menu`.
 - Swift: sing-along lyrics on a music service's song to the millisecond. `VenueTrackTiming` reads `startedAtMs` and
   `reportedAtMs` (falling back on older APIs), and `clock(serverOffset:)` runs from the service's own start time;
   `venueServerClockOffset(venueID:)` measures how far the server's clock is off this device's (shortest of a few

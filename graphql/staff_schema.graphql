@@ -16922,9 +16922,20 @@ enum DisplayScreen {
   LIVE_ACTIVITY
 
   """
+  The venue's order screen: its menu (Venue.menuItems) and one code to its ordering page.
+  """
+  MENU
+
+  """
   The venue's photographers' recent photos.
   """
   PHOTO_WALL
+
+  """
+  The pickup board: food and drink orders ready to collect and being made, with
+  the code to the venue's ordering page (doc/PICKUP_ORDERS.md).
+  """
+  PICKUP
 
   """
   One of the venue’s slideshows: stills and videos.
@@ -18013,9 +18024,22 @@ type EquipmentTrack {
   reportedAt: ISO8601DateTime!
 
   """
+  reportedAt to the millisecond, in ms since 1970: run lyrics from positionMs at
+  this time, not the whole second reportedAt gives. Null on an older report.
+  """
+  reportedAtMs: Float
+
+  """
   Equipment adapter, such as alphatheta-connect.
   """
   source: String
+
+  """
+  When the venue's music service started the song, in ms since 1970 by the
+  server's clock (Soundtrack's startedAt): with serverTimeMs, the most exact
+  clock for lyrics. Null for a device's report.
+  """
+  startedAtMs: Float
 
   """
   Track title.
@@ -27766,6 +27790,22 @@ interface IVenueMusic @mixin(extensionKey: "music", field: "music", null: false,
   queue: VenueMusicQueue
 
   """
+  The server's clock now, in ms since 1970. A screen asks a few times and keeps
+  the answer with the shortest round trip to learn how far its own clock is off,
+  then runs lyrics from startedAtMs or reportedAtMs on the server's time.
+  """
+  serverTimeMs: Float!
+
+  """
+  Whether sing-along screens may show lyrics in time with the venue's business
+  music service (Soundtrack, Rockbot). Off until the venue records a license
+  from that service covering karaoke: Soundtrack says timing lyrics to its
+  playback needs a dedicated karaoke license. While off, the venue's devices get
+  the service's song without its position, length or ISRC, and no words for it.
+  """
+  serviceLyrics: Boolean!
+
+  """
   Tracks at the venue's Soundtrack matching a search, for its staff to queue one
   (queueVenueMusicServiceTrack). Whoever runs the show, as for
   controlVenueMusic.
@@ -32255,6 +32295,26 @@ type LoyaltyProgram {
   provider: LoyaltyProvider!
 
   """
+  What a regular's pass earns, in the venue's words.
+  """
+  regularPerk: String
+
+  """
+  What earns a visit; null when the program doesn't count visits.
+  """
+  regularProof: LoyaltyVisitProof
+
+  """
+  Visits in this many different weeks make a regular; null when the program doesn't count visits.
+  """
+  regularWeeks: Int
+
+  """
+  How many weeks back a visit still counts.
+  """
+  regularWindowWeeks: Int
+
+  """
   What a full card earns, e.g. A free well drink.
   """
   reward: String
@@ -32323,6 +32383,26 @@ input LoyaltyProgramSaveInput {
   Defaults to AUDIENCEKIT.
   """
   provider: LoyaltyProvider
+
+  """
+  What a regular's pass earns.
+  """
+  regularPerk: String
+
+  """
+  What earns a visit. Defaults to BEACON.
+  """
+  regularProof: LoyaltyVisitProof
+
+  """
+  Visits in this many different weeks (2 to 26) make a regular. 0 stops counting visits.
+  """
+  regularWeeks: Int
+
+  """
+  How many weeks back a visit counts. Defaults to twice regularWeeks.
+  """
+  regularWindowWeeks: Int
 
   """
   What a full card earns.
@@ -32539,6 +32619,26 @@ enum LoyaltyTokenKind {
   every week, and visits in enough different weeks make a regular.
   """
   VISIT
+}
+
+"""
+What a phone sends to earn a visit toward being a regular (doc/LOYALTY.md).
+"""
+enum LoyaltyVisitProof {
+  """
+  The frame it just heard from the venue's presence beacon.
+  """
+  BEACON
+
+  """
+  Both.
+  """
+  BEACON_AND_TAP
+
+  """
+  A tap on the venue's tag: one touch, one visit.
+  """
+  TAP
 }
 
 """
@@ -36003,6 +36103,22 @@ services let no third party queue a song.
 """
 type MusicNowPlaying {
   """
+  What the zone plays from: a player, a computer, a phone or tablet, or unknown
+  (read for Soundtrack only, MusicZoneDevices).
+  """
+  deviceKind: MusicZoneDeviceKind!
+
+  """
+  The device's name at the service, when it says.
+  """
+  deviceName: String
+
+  """
+  Nights in the last two weeks it went silent while the venue was open.
+  """
+  dropoutNights: Int!
+
+  """
   The service.
   """
   provider: MusicLicenseOrganization!
@@ -36154,6 +36270,31 @@ type MusicSong {
   Its title.
   """
   title: String!
+}
+
+"""
+What a music service zone plays from (MusicZoneDevices).
+"""
+enum MusicZoneDeviceKind {
+  """
+  The service app on a computer, which sleeps, updates and goes home with someone.
+  """
+  COMPUTER
+
+  """
+  The service app on a phone or tablet.
+  """
+  MOBILE
+
+  """
+  A dedicated player: the Soundtrack Player, or a speaker or streamer it runs on.
+  """
+  PLAYER
+
+  """
+  A device we can't place, or the service doesn't say.
+  """
+  UNKNOWN
 }
 
 """
@@ -36716,6 +36857,16 @@ type Mutation {
     """
     input: CoverNightClearInput!
   ): CoverNightClearPayload @requires(permissions: ["cover:write:door"])
+
+  """
+  Takes an order off the pickup board: collected (picked up) or canceled.
+  """
+  closePickupOrder(
+    """
+    Parameters for PickupOrderClose
+    """
+    input: PickupOrderCloseInput!
+  ): PickupOrderClosePayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue", "venues:read:venue"]) @endpoint(in: [STAFF])
 
   """
   Closes a safety alert at your venue, with how it went. The guest is told it
@@ -38073,6 +38224,18 @@ type Mutation {
   ): LyricTimingFlagPayload @requires(permissions: ["venues:read:venue"]) @endpoint(in: [STAFF])
 
   """
+  Follows tonight's open order with this number at a venue: you get a
+  notification when it's ready, and the screens name it for you by first name
+  and initial unless staff named it already.
+  """
+  followPickupOrder(
+    """
+    Parameters for PickupOrderFollow
+    """
+    input: PickupOrderFollowInput!
+  ): PickupOrderFollowPayload @requires(permissions: ["users:write:self"])
+
+  """
   Asks the image model for a new text-free poster background for a venue, event
   or performer, flavoured to them (PosterBackground). It answers at once with
   status GENERATING; poll posterArt until it is READY (up to a minute).
@@ -38476,6 +38639,18 @@ type Mutation {
     """
     input: IdCheckMarkInput!
   ): IdCheckMarkPayload @requires(permissions: ["cover:write:door"]) @endpoint(in: [STAFF])
+
+  """
+  Marks an order ready: by id, or by number for tonight (an order the board
+  never heard of is made ready straight away). Screens put up the ready banner
+  and the board's ready tile, and a guest following it in the app gets a notification.
+  """
+  markPickupOrderReady(
+    """
+    Parameters for PickupOrderReady
+    """
+    input: PickupOrderReadyInput!
+  ): PickupOrderReadyPayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue", "venues:read:venue"]) @endpoint(in: [STAFF])
 
   """
   Links a venue to its Ticketmaster venue, so the scheduled import reads its
@@ -39192,6 +39367,16 @@ type Mutation {
     """
     input: VenueBannerPhotoRemoveInput!
   ): VenueBannerPhotoRemovePayload @requires(permissions: ["venues:write:mine"])
+
+  """
+  Removes a line from a venue's order screen menu.
+  """
+  removeVenueMenuItem(
+    """
+    Parameters for VenueMenuItemRemove
+    """
+    input: VenueMenuItemRemoveInput!
+  ): VenueMenuItemRemovePayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue"]) @endpoint(in: [STAFF])
 
   """
   Removes a slide from its slideshow. Screens fixed on it move through the slideshow instead.
@@ -40046,6 +40231,16 @@ type Mutation {
   ): VenueDisplayGroupSavePayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue", "venues:read:venue"]) @endpoint(in: [STAFF])
 
   """
+  Adds a line to a venue's order screen menu (venueId), or changes one (id). Fields left out stay.
+  """
+  saveVenueMenuItem(
+    """
+    Parameters for VenueMenuItemSave
+    """
+    input: VenueMenuItemSaveInput!
+  ): VenueMenuItemSavePayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue"]) @endpoint(in: [STAFF])
+
+  """
   Records a public performance license a venue holds, or changes one (with id):
   who grants it, its number, its term and what it covers (Venue.musicLicensing).
   """
@@ -40749,6 +40944,19 @@ type Mutation {
   ): VenueMusixmatchKeySetPayload @requires(permissions: ["venues:write:mine", "venues:write:venue"])
 
   """
+  Turns sing-along lyrics on its music service on or off at a test venue, before
+  any karaoke license from the service (Venue.music.serviceLyrics; Rick
+  2026-11-30). Soundtrack says timing lyrics to its playback needs that license,
+  so only for venues that aren't open to guests. AudienceKit's platform admins only.
+  """
+  setVenueServiceLyricsTest(
+    """
+    Parameters for VenueServiceLyricsTestSet
+    """
+    input: VenueServiceLyricsTestSetInput!
+  ): VenueServiceLyricsTestSetPayload @requires(permissions: ["venues:write:mine", "venues:write:venue"])
+
+  """
   Picks which of the venue's Square locations its cover is paid to.
   """
   setVenueSquareLocation(
@@ -40959,6 +41167,17 @@ type Mutation {
     """
     input: MaintenanceRunStartInput!
   ): MaintenanceRunStartPayload @requires(permissions: ["maintenance:write:*"])
+
+  """
+  Puts an order on the pickup board as being made. Sent again for an open order
+  with the same number tonight, it updates that order.
+  """
+  startPickupOrder(
+    """
+    Parameters for PickupOrderStart
+    """
+    input: PickupOrderStartInput!
+  ): PickupOrderStartPayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue", "venues:read:venue"]) @endpoint(in: [STAFF])
 
   """
   Starts paying for a privacy pass: no paid cards and every optional use of
@@ -45862,6 +46081,276 @@ type PhotographyView implements IPhotography {
 }
 
 """
+A venue's food and drink pickup now (PickupOrders.board): what its screens show
+on the pickup board, and the "your order is ready" banner over any screen for
+orders that just became ready.
+"""
+type PickupBoard {
+  """
+  Whether the venue has had an order tonight. A screen may check back every few
+  seconds while true, and every minute or so while false.
+  """
+  active: Boolean!
+
+  """
+  Orders ready in the last 20 seconds, oldest first: the banner each screen slides up over what it shows.
+  """
+  banners: [PickupOrder!]!
+
+  """
+  Being made, oldest first.
+  """
+  making: [PickupOrder!]!
+
+  """
+  The venue's ordering page (Venue.ordering.url), for the screen's one code; null when it has none.
+  """
+  orderUrl: String
+
+  """
+  Where orders are collected unless one says otherwise.
+  """
+  pickupPoint: String!
+
+  """
+  Ready to collect, newest first, for up to 45 minutes.
+  """
+  ready: [PickupOrder!]!
+}
+
+"""
+A food or drink order a venue calls out on its screens when it is ready
+(doc/PICKUP_ORDERS.md). It names who it is for by first name and initial, or a
+table, never a full name.
+"""
+type PickupOrder {
+  """
+  When it was started.
+  """
+  createdAt: ISO8601DateTime!
+
+  """
+  Whether a guest follows it in the app (pinged when ready).
+  """
+  followed: Boolean!
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  A few words on what it is, e.g. 2 drinks.
+  """
+  items: String
+
+  """
+  Who or where: first name and initial (Jamie R.) or a table.
+  """
+  label: String
+
+  """
+  The order number the guest holds, e.g. 42.
+  """
+  number: String!
+
+  """
+  Where to collect it, e.g. the main bar; null: the bar.
+  """
+  pickupPoint: String
+
+  """
+  When it was marked ready.
+  """
+  readyAt: ISO8601DateTime
+
+  """
+  Who reports it: staff (Velvet) or a POS, e.g. toast.
+  """
+  source: String!
+
+  """
+  making, ready, collected or canceled.
+  """
+  status: String!
+}
+
+"""
+Autogenerated input type of PickupOrderClose
+"""
+input PickupOrderCloseInput {
+  """
+  True: canceled rather than collected.
+  """
+  canceled: Boolean = false
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The order.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of PickupOrderClose.
+"""
+type PickupOrderClosePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The order.
+  """
+  order: PickupOrder!
+}
+
+"""
+Autogenerated input type of PickupOrderFollow
+"""
+input PickupOrderFollowInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The order number on your receipt, e.g. 42.
+  """
+  number: String!
+
+  """
+  The venue.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of PickupOrderFollow.
+"""
+type PickupOrderFollowPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The order.
+  """
+  order: PickupOrder!
+}
+
+"""
+Autogenerated input type of PickupOrderReady
+"""
+input PickupOrderReadyInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The order, when it is on the board.
+  """
+  id: ID
+
+  """
+  A few words on what it is, e.g. 2 drinks.
+  """
+  items: String
+
+  """
+  Who or where: a name (shown as first name and initial) or a table.
+  """
+  label: String
+
+  """
+  The order number, e.g. 42, with venueId.
+  """
+  number: String
+
+  """
+  Where to collect it; left out: the bar.
+  """
+  pickupPoint: String
+
+  """
+  The venue, with number.
+  """
+  venueId: ID
+}
+
+"""
+Autogenerated return type of PickupOrderReady.
+"""
+type PickupOrderReadyPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The order.
+  """
+  order: PickupOrder!
+}
+
+"""
+Autogenerated input type of PickupOrderStart
+"""
+input PickupOrderStartInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  A few words on what it is, e.g. 2 drinks.
+  """
+  items: String
+
+  """
+  Who or where: a name (shown as first name and initial) or a table.
+  """
+  label: String
+
+  """
+  The order number, e.g. 42.
+  """
+  number: String!
+
+  """
+  Where to collect it; left out: the bar.
+  """
+  pickupPoint: String
+
+  """
+  The venue.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of PickupOrderStart.
+"""
+type PickupOrderStartPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The order.
+  """
+  order: PickupOrder!
+}
+
+"""
 Someone saying they want to go out tonight. It lasts until 5am in its locale.
 The sender and everyone who's in make up its circle.
 """
@@ -50258,7 +50747,8 @@ type ReferralOffer {
   cta: String!
 
   """
-  The referral fee disclosure, shown with it every time.
+  The disclosure, shown with it every time: the referral fee line, or its own
+  for one that earns nothing (the Soundtrack Player).
   """
   disclosure: String!
 
@@ -50293,9 +50783,22 @@ type ReferralOffer {
   placement: ReferralOfferPlacement!
 
   """
+  Why it shows at this venue, for the card's "Shown because" line (e.g. "Main
+  Bar plays from a computer and went silent 3 times while open"); null when its
+  condition gives none.
+  """
+  reason: String
+
+  """
   The vendor's referral link. Open it after recordReferralOfferClick; it carries nothing about the venue or the person.
   """
   url: String!
+
+  """
+  The music service zones it is about (Venue.musicNowPlaying zoneId), so Velvet
+  shows it under them; empty when it is about the whole venue.
+  """
+  zoneIds: [String!]!
 }
 
 """
@@ -62466,6 +62969,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   marqueeSlogans: Boolean!
 
   """
+  Its order screen's menu, in order. Hidden lines only for its managers and devices.
+  """
+  menuItems: [VenueMenuItem!]!
+
+  """
   The instance's IVenueMusic mixin. Left out of the schema where its module isn't installed.
   """
   music: IVenueMusic!
@@ -62548,6 +63056,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   The instance's IEventPhotos mixin, when available.
   """
   photography: IEventPhotos
+
+  """
+  Food and drink pickup now: ready orders, what is being made, and the banner
+  for orders that just became ready (doc/PICKUP_ORDERS.md). Its managers and devices only.
+  """
+  pickupBoard: PickupBoard @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
 
   """
   The instance's IPingFeed mixin, when available.
@@ -65073,6 +65587,131 @@ type VenueMatchTicketmasterPayload {
 }
 
 """
+One line of the short menu a venue's order screen shows (VenueMenuItem): the sign, not the POS.
+"""
+type VenueMenuItem {
+  """
+  A few words under the name.
+  """
+  description: String
+
+  """
+  Kept but left off the screen.
+  """
+  hidden: Boolean!
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  The dish or drink.
+  """
+  name: String!
+
+  """
+  Its place in the list, lowest first.
+  """
+  position: Int!
+
+  """
+  As the venue writes it, e.g. $9 or $6 till 11.
+  """
+  price: String
+}
+
+"""
+Autogenerated input type of VenueMenuItemRemove
+"""
+input VenueMenuItemRemoveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The line.
+  """
+  id: ID!
+}
+
+"""
+Autogenerated return type of VenueMenuItemRemove.
+"""
+type VenueMenuItemRemovePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The line removed.
+  """
+  removedId: ID!
+}
+
+"""
+Autogenerated input type of VenueMenuItemSave
+"""
+input VenueMenuItemSaveInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  A few words under the name.
+  """
+  description: String
+
+  """
+  True keeps it off the screen.
+  """
+  hidden: Boolean
+
+  """
+  The line to change.
+  """
+  id: ID
+
+  """
+  The dish or drink.
+  """
+  name: String
+
+  """
+  Its place in the list, lowest first.
+  """
+  position: Int
+
+  """
+  As you write it, e.g. $9 or $6 till 11.
+  """
+  price: String
+
+  """
+  The venue, for a new line.
+  """
+  venueId: ID
+}
+
+"""
+Autogenerated return type of VenueMenuItemSave.
+"""
+type VenueMenuItemSavePayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The line as saved.
+  """
+  item: VenueMenuItem!
+}
+
+"""
 How many records of one kind a venue merge moved to the venue kept.
 """
 type VenueMergeCount {
@@ -65663,6 +66302,11 @@ blocked on it. See doc/MUSIC_LICENSING.md.
 """
 type VenueMusicLicensing {
   """
+  Whether the viewer may turn serviceLyricsTest on or off (AudienceKit's platform admins).
+  """
+  canSetServiceLyricsTest: Boolean!
+
+  """
   The venue's country, from its locale's time zone, which decides the rights organizations it is expected to need.
   """
   country: String
@@ -65681,6 +66325,17 @@ type VenueMusicLicensing {
   Every licensor a license can name.
   """
   organizations: [MusicLicenseOrganization!]!
+
+  """
+  Whether sing-along lyrics follow its music service (a karaoke license from the
+  service, or serviceLyricsTest): Venue.music.serviceLyrics.
+  """
+  serviceLyrics: Boolean!
+
+  """
+  Whether it is a test venue where lyrics follow its music service before any license (setVenueServiceLyricsTest).
+  """
+  serviceLyricsTest: Boolean!
 
   """
   Its linked music service accounts.
@@ -66056,6 +66711,22 @@ type VenueMusicView implements IVenueMusic {
   playlist tonight.
   """
   queue: VenueMusicQueue
+
+  """
+  The server's clock now, in ms since 1970. A screen asks a few times and keeps
+  the answer with the shortest round trip to learn how far its own clock is off,
+  then runs lyrics from startedAtMs or reportedAtMs on the server's time.
+  """
+  serverTimeMs: Float!
+
+  """
+  Whether sing-along screens may show lyrics in time with the venue's business
+  music service (Soundtrack, Rockbot). Off until the venue records a license
+  from that service covering karaoke: Soundtrack says timing lyrics to its
+  playback needs a dedicated karaoke license. While off, the venue's devices get
+  the service's song without its position, length or ISRC, and no words for it.
+  """
+  serviceLyrics: Boolean!
 
   """
   Tracks at the venue's Soundtrack matching a search, for its staff to queue one
@@ -66672,6 +67343,41 @@ type VenueSender implements Sender {
   The venue it was posted as.
   """
   venue: Venue
+}
+
+"""
+Autogenerated input type of VenueServiceLyricsTestSet
+"""
+input VenueServiceLyricsTestSetInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  On (true) or off.
+  """
+  enabled: Boolean!
+
+  """
+  The test venue.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of VenueServiceLyricsTestSet.
+"""
+type VenueServiceLyricsTestSetPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The venue, after the change.
+  """
+  venue: Venue!
 }
 
 """

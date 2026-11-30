@@ -13,6 +13,9 @@ public enum PlatformCredit {
     public static let platformName = "AudienceKit"
     public static let companyName = "Love Wins Media"
     public static let companyLegalName = "Love Wins Media, Inc."
+    /// Love Wins Media, Inc.'s U.S. federal Employer Identification Number, for legal pages, receipts and tax forms.
+    /// It is not part of the credit; don't show it in an app's general UI.
+    public static let companyEIN = "39-3571165"
     public static let platformSite = URL(string: "https://audiencekit.com/")!
     public static let companySite = URL(string: "https://lovewins.media/")!
 

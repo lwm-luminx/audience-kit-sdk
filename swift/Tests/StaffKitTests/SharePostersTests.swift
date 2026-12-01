@@ -29,6 +29,29 @@ private func backstage(_ stub: Stub) -> TalentManagementClient {
     #expect(variables?["path"] as? String == "/events/e1")
 }
 
+@Test func aTroupeOnAnEventsLineupStandsAsItsMembersBilledAsTheTroupe() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"""
+        {"data":{"shareLink":null,
+         "events":{"event":{"id":"e1","name":"Coven Night","startAt":"2026-10-31T04:00:00Z","bannerUrl":null,
+          "venue":{"name":"PAX","venue":{"id":"v1","tickets":null}},
+          "people":{"lineup":{"nodes":[
+            {"id":"t1","name":"The Coven","posterCutoutUrl":"https://cdn/group.png","members":[
+              {"id":"m1","name":"Jinx","posterCutoutUrl":"https://cdn/jinx.png"},
+              {"id":"m2","name":"Hex","posterCutoutUrl":null}]},
+            {"id":"t2","name":"Duo Only Group Shot","posterCutoutUrl":"https://cdn/duo.png","members":[
+              {"id":"m3","name":"Pip","posterCutoutUrl":null}]},
+            {"id":"m1","name":"Jinx","posterCutoutUrl":"https://cdn/jinx.png","members":[]},
+            {"id":"p1","name":"Anya","posterCutoutUrl":"https://cdn/anya.png","members":[]}]}},
+          "posterArt":[]}}}}
+        """#) }
+    let pack = try #require(try await backstage(stub).eventShare(id: "e1"))
+    #expect(pack.performers.map(\.id) == ["m1", "m2", "t2", "p1"])
+    #expect(pack.performers.map(\.billedAs) == ["The Coven", "The Coven", "Duo Only Group Shot", "Anya"])
+    #expect(pack.billing == "with The Coven · Duo Only Group Shot · Anya")
+    let query = try #require(stub.requests.last).jsonBody()["query"] as? String
+    #expect(query?.contains("members {") == true)
+}
+
 @Test func aTroupeStandsAsItsMembersAndAnArtistPosterTakesOver() async throws {
     let stub = Stub { _ in .json(status: 200, body: #"""
         {"data":{"shareLink":null,"people":{"person":{"id":"t1","name":"The Coven","posterCutoutUrl":null,"bannerUrl":null,

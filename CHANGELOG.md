@@ -5,6 +5,11 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: a troupe on an event's lineup stands as its members on the poster studio's share pack (0.125.0).
+  `TalentManagementClient.eventShare(id:)` asks for each lineup person's `members` with their cut-outs, and
+  `SharePack.standingAsMembers(_:)` puts them on the poster billed as the troupe (`Performer.troupe`, `billedAs`), so
+  `billing` names the troupe once. A troupe keeps its own picture only when none of its members has a cut-out. Not
+  compiled in CI: needs a Mac.
 - Swift: guests' side of food and drink pickup (0.124.0; audience_kit_api doc/PICKUP_ORDERS.md "Guests"). `PickupOrder`
   (AudienceCore) with `statusLine`, `pickupPlace` and `normalizedNumber`; `AudienceSession.myPickupOrders(venueID:)`,
   `followPickupOrder(venueID:number:)` and `unfollowPickupOrder(venueID:number:)`. A guest can follow a number staff

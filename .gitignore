@@ -1,0 +1,22 @@
+.build/
+.swiftpm/
+*.xcodeproj/
+# The Xcode Cloud host project (xcode-cloud/README.md) is the one checked in.
+!/xcode-cloud/AudienceKitHost.xcodeproj/
+xcuserdata/
+DerivedData/
+Package.resolved
+.gradle/
+build/
+/android/audiencekit/bin/
+local.properties
+.kotlin/
+.graphql-check/
+# Copied from the root LICENSE when the npm and Python packages are built.
+/node/LICENSE
+/python/LICENSE
+# npm installs (CI installs graphql@16 for scripts/graphql/check.mjs); node/ keeps its own.
+node_modules/
+*.orig
+# The Rust crate builds into rust/target.
+/rust/target/

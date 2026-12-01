@@ -2,6 +2,14 @@
 
 The `audience-kit` npm package keeps its own version, separate from the Swift and Kotlin SDKs' `VERSION`.
 
+## 0.5.7 (2026-12-01)
+
+- `Browser.AudienceBrowserClient(client, subdomain)`: the audience browser (audiencekit.com/browse), a catalog of an
+  audience's venues, upcoming events and people before it has an app. `open()` trades the subdomain for the
+  audience's own `public:read` session (no secret, no sign-in; `NOT_FOUND` while its browser is off), and
+  `catalog(kind, { search, page })` and `item(kind, id)` read with it, renewing it as it runs out. Needs the API's
+  `/v1/public/browser/*` (doc/AUDIENCE_BROWSER.md).
+
 ## 0.5.6 (2026-11-30)
 
 - `client.publicEventKaraoke(eventId)`: a karaoke night's sign-up for its TV QR page (`/events/<id>/karaoke`): partner,

@@ -192,6 +192,21 @@ const site = new Website.WebsiteClient(new AudienceKitClient({ configuration: { 
 const { venue, events } = await site.venue(venueId);
 ```
 
+## Audience browser: `Browser`
+
+The catalog page audiencekit.com shows for an audience with no app yet (audiencekit.com/browse/?a=<subdomain>), which
+its admins turn on in the console. `new Browser.AudienceBrowserClient(client, subdomain)` trades the subdomain for the
+audience's own `public:read` session (no secret on the page, no sign-in) and reads venues, upcoming events and people as
+the audience's public website would show them. It throws `NOT_FOUND` while the audience's browser is off.
+
+```ts
+import { AudienceKitClient, Browser } from "audience-kit";
+
+const browse = new Browser.AudienceBrowserClient(new AudienceKitClient(), "fabricwonk");
+const { browser } = await browse.open(); // { name, subdomain, url }
+const { items, nextPage } = await browse.catalog("venues", { search: "quilt" });
+```
+
 ## Velvet screens
 
 `Velvet` is for a Velvet TV screen that runs JavaScript, such as Velvet on Samsung TVs (Tizen). The screen signs in as

@@ -39,15 +39,29 @@ public struct SharePack: Sendable {
         /// Every approved headshot's cut-out, their picture (``posterCutoutUrl``) first, for the poster studio to cycle
         /// through. The API lists headshots only to whoever may change them, so other performers have just their picture.
         public let cutouts: [String]
+        /// The troupe they're on the poster for, when an event's lineup bills the troupe rather than them.
+        public let troupe: String?
+        /// A troupe's performers, as the lineup lists them (``SharePack/standingAsMembers(_:)`` puts them on the poster).
+        public let members: [Performer]
 
-        public init(id: String, name: String?, posterCutoutUrl: String?, cutouts: [String]? = nil) {
+        public init(id: String, name: String?, posterCutoutUrl: String?, cutouts: [String]? = nil, troupe: String? = nil,
+                    members: [Performer] = []) {
             self.id = id
             self.name = name
             self.posterCutoutUrl = posterCutoutUrl
             self.cutouts = Self.ordered(posterCutoutUrl, cutouts ?? [])
+            self.troupe = troupe
+            self.members = members
         }
 
-        private enum CodingKeys: String, CodingKey { case id, name, posterCutoutUrl, headshots }
+        /// The name the poster bills them under: their troupe's, else their own.
+        public var billedAs: String? { troupe ?? name }
+
+        func billed(as troupe: String?) -> Performer {
+            Performer(id: id, name: name, posterCutoutUrl: posterCutoutUrl, cutouts: cutouts, troupe: troupe)
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, name, posterCutoutUrl, headshots, members }
         private struct Headshot: Decodable { let usable: Bool?; let cutoutUrl: String? }
 
         public init(from decoder: Decoder) throws {
@@ -57,7 +71,8 @@ public struct SharePack: Sendable {
             let picture = try container.decodeIfPresent(String.self, forKey: .posterCutoutUrl)
             let headshots: [Headshot] = (try? container.decodeIfPresent([Headshot].self, forKey: .headshots)) ?? []
             let usable = headshots.filter { $0.usable ?? false }.compactMap(\.cutoutUrl)
-            self.init(id: id, name: name, posterCutoutUrl: picture, cutouts: usable)
+            let members = (try? container.decodeIfPresent([Performer].self, forKey: .members)) ?? []
+            self.init(id: id, name: name, posterCutoutUrl: picture, cutouts: usable, members: members)
         }
 
         static func ordered(_ picture: String?, _ others: [String]) -> [String] {
@@ -155,10 +170,23 @@ public struct SharePack: Sendable {
     /// The generated backgrounds, newest first.
     public var backgrounds: [Art] { art.filter { !$0.commissioned && $0.url != nil } }
 
-    /// "with Anya · Darcy", or "" with nobody billed.
+    /// "with Anya · Darcy", or "" with nobody billed: a troupe's name once for all of its members.
     public var billing: String {
-        let names = performers.compactMap(\.name).filter { !$0.isEmpty }
+        var seen = Set<String>()
+        let names = performers.compactMap(\.billedAs).filter { !$0.isEmpty && seen.insert($0).inserted }
         return names.isEmpty ? "" : "with " + names.joined(separator: " · ")
+    }
+
+    /// A lineup's people as the poster shows them, each once: a troupe stands as its members (billed as the troupe), so
+    /// their faces are on it, unless none of them has a cut-out and the troupe has one of its own (a group shot).
+    public static func standingAsMembers(_ lineup: [Performer]) -> [Performer] {
+        var seen = Set<String>()
+        return lineup.flatMap { person -> [Performer] in
+            let asMembers = !person.members.isEmpty
+                && (person.members.contains { !$0.cutouts.isEmpty } || person.cutouts.isEmpty)
+            let shown = asMembers ? person.members.map { $0.billed(as: person.name) } : [person.billed(as: nil)]
+            return shown.filter { seen.insert($0.id).inserted }
+        }
     }
 
     /// The newest artist's poster: it takes over from the drawn one, as in the console.
@@ -187,13 +215,13 @@ extension TalentManagementClient {
     static let performerFields = "id name posterCutoutUrl headshots { usable cutoutUrl }"
     static let backdropFields = "screenBackdrops { url source hasText focalPoint { x y } faces { x y width height } }"
 
-    /// The event, its art and lineup's cut-outs, and a signed link to it.
+    /// The event, its art and lineup's cut-outs (a troupe's members' too), and a signed link to it.
     static let eventShareQuery = """
         query BackstageEventShare($id: ID!, $path: String!) {
           shareLink(path: $path, lifetime: MONTH) { url }
           events { event(id: $id) {
             id name startAt bannerUrl venue { name venue { id tickets { cover { timeZone } } \(backdropFields) } }
-            people { lineup { nodes { \(performerFields) } } }
+            people { lineup { nodes { \(performerFields) members { \(performerFields) } } } }
             \(shareArtFields)
           } }
         }
@@ -250,7 +278,7 @@ extension TalentManagementClient {
         let zone = event.venue?.coverTimeZone.flatMap(TimeZone.init(identifier:)) ?? .current
         return SharePack(link: response.shareLink.flatMap { URL(string: $0.url) }, title: event.name ?? "Tonight",
                          when: Self.posterDate(event.startAt, zone: zone), place: event.venue?.name ?? "",
-                         performers: event.people?.lineup.nodes ?? [], art: Self.ready(event.posterArt), bannerUrl: event.bannerUrl,
+                         performers: SharePack.standingAsMembers(event.people?.lineup.nodes ?? []), art: Self.ready(event.posterArt), bannerUrl: event.bannerUrl,
                          subjectType: "EVENT", subjectID: id, venuePhotos: event.photos,
                          pending: event.posterArt.filter(\.isGenerating))
     }

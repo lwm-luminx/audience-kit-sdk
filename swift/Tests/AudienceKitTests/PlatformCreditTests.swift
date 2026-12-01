@@ -11,13 +11,13 @@ struct PlatformCreditTests {
         #expect(PlatformCredit.policies.map(\.title) == ["Privacy", "Terms", "Child safety", "Contact"])
     }
 
-    @Test func creditLinksAreTagged() {
+    @Test func creditLinksCarryNoTrackers() {
         #expect(PlatformCredit.policyURL(PlatformCredit.policies[0], source: "com.hotmess").absoluteString
-            == "https://audiencekit.com/privacy/?utm_source=com.hotmess&utm_medium=app&utm_campaign=policy")
+            == "https://audiencekit.com/privacy/")
         #expect(PlatformCredit.companyURL(source: nil).absoluteString
-            == "https://lovewins.media/?utm_source=audiencekit-app&utm_medium=app&utm_campaign=credit")
+            == "https://lovewins.media/")
         #expect(PlatformCredit.callToActionURL(source: "").absoluteString
-            == "https://audiencekit.com/?utm_source=audiencekit-app&utm_medium=app&utm_campaign=venue_cta")
+            == "https://audiencekit.com/")
     }
 
     @Test func staffAppLinksAndWords() {
@@ -34,7 +34,7 @@ struct PlatformCreditTests {
         #expect(StaffApp.backstage.linkTitle(installed: false) == "Get Backstage")
         #expect(StaffApp.others(than: .focus) == [.velvet, .backstage])
         #expect(StaffApp.velvet.downloadURL(source: "com.hotmess").absoluteString
-            == "https://audiencekit.com/apps/velvet/?utm_source=com.hotmess&utm_medium=app&utm_campaign=staff_app")
+            == "https://audiencekit.com/apps/velvet/")
         #expect(StaffApp.allCases.allSatisfy { !$0.name.isEmpty && !$0.tagline.isEmpty && !$0.systemImage.isEmpty })
         #expect(StaffApp.allCases.allSatisfy { $0.appStoreURL.absoluteString.hasPrefix("https://apps.apple.com/app/id") })
     }

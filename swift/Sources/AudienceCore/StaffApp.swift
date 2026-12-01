@@ -61,7 +61,7 @@ public enum StaffApp: String, CaseIterable, Sendable, Hashable, Codable {
     public var homeURL: URL { URL(string: "\(urlScheme)://")! }
 
     /// audiencekit.com's page for the app, which sends each phone to its store (or the beta). The link and QR code to
-    /// share; `source` (an app's bundle ID, say) goes along as `utm_source`.
+    /// share. `source` and `campaign` are ignored: no tracking parameters.
     public func downloadURL(source: String? = Bundle.main.bundleIdentifier, campaign: String = "staff_app") -> URL {
         PlatformCredit.platformURL(path: "apps/\(rawValue)/", campaign: campaign, source: source)
     }

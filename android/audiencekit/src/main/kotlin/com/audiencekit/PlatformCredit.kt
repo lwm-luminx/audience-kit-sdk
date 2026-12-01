@@ -1,6 +1,5 @@
 package com.audiencekit
 
-import java.net.URLEncoder
 import java.util.Calendar
 
 /**
@@ -9,8 +8,8 @@ import java.util.Calendar
  * own venue. Love Wins Media is drawn in the pink-to-amber gradient of audiencekit.com's band. The same words, links
  * and colours as iOS's `PlatformCredit`.
  *
- * Every link carries `utm_source` (the app), `utm_medium=app` and `utm_campaign` (which part was tapped), so
- * audiencekit.com's analytics show which apps send people. Nothing about the person goes with it.
+ * Links carry no tracking (`utm_*`) parameters (Rick, 2026-12-01: "we shouldn't be doing those kinds of trackers").
+ * `source` and `campaign` are still taken so callers don't change, and are ignored.
  */
 public object PlatformCredit {
     public const val PLATFORM_NAME: String = "AudienceKit"
@@ -54,7 +53,7 @@ public object PlatformCredit {
     public val gradientLight: List<String> = listOf("#db2777", "#d97706")
     public val gradientDark: List<String> = listOf("#f472b6", "#fbbf24")
 
-    /** A link to [path] on audiencekit.com, tagged with the app it came from ([source]) and what was tapped. */
+    /** A link to [path] on audiencekit.com. */
     public fun platformUrl(path: String = "", campaign: String = "credit", source: String? = null): String =
         tagged(PLATFORM_SITE + path, campaign, source)
 
@@ -65,10 +64,7 @@ public object PlatformCredit {
     public fun policyUrl(policy: Policy, source: String? = null): String =
         platformUrl(policy.path, campaign = "policy", source = source)
 
-    private fun tagged(url: String, campaign: String, source: String?): String {
-        val from = source?.takeIf { it.isNotEmpty() } ?: "audiencekit-app"
-        return "$url?utm_source=${encode(from)}&utm_medium=app&utm_campaign=${encode(campaign)}"
-    }
-
-    private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
+    /** [url] as is: no tracking parameters ([campaign] and [source] are ignored). */
+    @Suppress("UNUSED_PARAMETER")
+    private fun tagged(url: String, campaign: String, source: String?): String = url
 }

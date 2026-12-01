@@ -81,7 +81,7 @@ class HouseCardsTest {
         assertEquals(StaffApp.FOCUS, StaffApp.fromKey("focus"))
         assertNull(StaffApp.fromKey(null))
         assertEquals(
-            "https://audiencekit.com/apps/velvet/?utm_source=com.hotmess&utm_medium=app&utm_campaign=staff_app",
+            "https://audiencekit.com/apps/velvet/",
             StaffApp.VELVET.downloadUrl("com.hotmess"),
         )
     }
@@ -94,15 +94,15 @@ class HouseCardsTest {
         assertEquals("© 2026 Love Wins Media, Inc.", PlatformCredit.copyright(2026))
         assertEquals(listOf("Privacy", "Terms", "Child safety", "Contact"), PlatformCredit.policies.map { it.title })
         assertEquals(
-            "https://audiencekit.com/privacy/?utm_source=audiencekit-app&utm_medium=app&utm_campaign=policy",
+            "https://audiencekit.com/privacy/",
             PlatformCredit.policyUrl(PlatformCredit.policies.first()),
         )
         assertEquals(
-            "https://lovewins.media/?utm_source=com.hotmess&utm_medium=app&utm_campaign=credit",
+            "https://lovewins.media/",
             PlatformCredit.companyUrl("com.hotmess"),
         )
         assertEquals(
-            "https://audiencekit.com/?utm_source=audiencekit-app&utm_medium=app&utm_campaign=venue_cta",
+            "https://audiencekit.com/",
             PlatformCredit.callToActionUrl(""),
         )
     }

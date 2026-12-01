@@ -48,6 +48,12 @@ public enum ReportCopy {
     public static let reportPerson = "Report person"
     /// "Block Casey K.": a menu item naming who it blocks.
     public static func block(_ name: String) -> String { "Block \(name)" }
+    /// What to announce after a report: ``reported``, plus who's now blocked when the report blocked them too
+    /// ("Casey K. is blocked."; an empty name gives "They're blocked.").
+    public static func reportedAnnouncement(blocked name: String?) -> String {
+        guard let name else { return reported }
+        return name.isEmpty ? "\(reported) They’re blocked." : "\(reported) \(name) is blocked."
+    }
     /// The reason for an intimate image shared without the consent of the person in it. The API gives a report
     /// with this reason a 48-hour deadline (the US Take It Down Act), so keep the wording.
     public static let intimateImage = "Intimate image shared without consent"

@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: Bluesky and Mastodon posting accounts for Backstage and Velvet (0.126.0; audience_kit_api
+  doc/SOCIAL_PUBLISHING.md). `SocialAccountsClient.linkBluesky(_:handle:appPassword:)` (an app password, never the
+  account password) and `mastodonAuthorizationURL(_:instance:app:)`, which `MastodonSignIn.link(authorizationURL:)`
+  (StaffKitCore) opens in a web authentication session ending at `audiencekit-social://mastodon` with the linked
+  handle (`MastodonLink.handle(from:)`). `LinkedSocialAccounts` gains `bluesky`, `mastodon` and `hasConnected`. Neither
+  network has an app review. Not compiled in CI: needs a Mac.
 - Swift + Android: `PlatformCredit` and `StaffApp` download links carry no `utm_*` tracking parameters any more
   (Rick, 2026-12-01). `source` and `campaign` arguments are kept and ignored, so callers build unchanged. Not
   compiled here: Swift needs a Mac.

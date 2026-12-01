@@ -119,3 +119,38 @@ private func socialAccounts(_ stub: Stub) -> SocialAccountsClient {
     #expect(await socialAccounts(stub).availability() == .none)
     #expect(SocialLinkAvailability(everyone: ["facebook"], sandbox: ["instagram"]).sandbox == ["facebook", "instagram"])
 }
+
+@Test func linkingBlueskySendsTheHandleAndAppPassword() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"""
+        {"data":{"connectSocialBluesky":{"accounts":[
+          {"id":"b1","provider":"bluesky","handle":"anya.bsky.social","name":"Anya","profileUrl":null,"connected":true,"connectedAt":null,"connectedByName":null,"lastError":null}]}}}
+        """#) }
+    let accounts = try await socialAccounts(stub).linkBluesky(.person(id: "p1"), handle: "anya.bsky.social", appPassword: "abcd-efgh-ijkl-mnop")
+    #expect(accounts.bluesky?.displayName == "@anya.bsky.social")
+    #expect(accounts.hasConnected)
+    let body = try #require(stub.requests.last).jsonBody()
+    #expect((body["query"] as? String)?.contains("connectSocialBluesky(input: $input)") == true)
+    let input = try #require((body["variables"] as? [String: Any])?["input"] as? [String: Any])
+    #expect(input["handle"] as? String == "anya.bsky.social")
+    #expect(input["appPassword"] as? String == "abcd-efgh-ijkl-mnop")
+}
+
+@Test func linkingMastodonAsksTheAPIForTheServersSignInPage() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{"startSocialMastodon":{"authorizeUrl":"https://mastodon.social/oauth/authorize?client_id=x"}}}"#) }
+    let url = try await socialAccounts(stub).mastodonAuthorizationURL(.person(id: "p1"), instance: "mastodon.social", app: "com.audiencekit.Backstage")
+    #expect(url.host == "mastodon.social")
+    let input = try #require((try #require(stub.requests.last).jsonBody()["variables"] as? [String: Any])?["input"] as? [String: Any])
+    #expect(input["instance"] as? String == "mastodon.social")
+    #expect(input["platform"] as? String == "ios")
+    #expect(input["app"] as? String == "com.audiencekit.Backstage")
+}
+
+@Test func mastodonCallbackGivesTheHandleOrWhy() throws {
+    #expect(try MastodonLink.handle(from: #require(URL(string: "audiencekit-social://mastodon?handle=anya%40mastodon.social"))) == "anya@mastodon.social")
+    #expect(throws: MastodonLink.LinkError.declined) {
+        try MastodonLink.handle(from: #require(URL(string: "audiencekit-social://mastodon?error=access_denied")))
+    }
+    #expect(throws: MastodonLink.LinkError.failed("Try again")) {
+        try MastodonLink.handle(from: #require(URL(string: "audiencekit-social://mastodon?error=link_failed&error_description=Try%20again")))
+    }
+}

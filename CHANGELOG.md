@@ -5,6 +5,9 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift + Android: `PlatformCredit` and `StaffApp` download links carry no `utm_*` tracking parameters any more
+  (Rick, 2026-12-01). `source` and `campaign` arguments are kept and ignored, so callers build unchanged. Not
+  compiled here: Swift needs a Mac.
 - Swift: a troupe on an event's lineup stands as its members on the poster studio's share pack (0.125.0).
   `TalentManagementClient.eventShare(id:)` asks for each lineup person's `members` with their cut-outs, and
   `SharePack.standingAsMembers(_:)` puts them on the poster billed as the troupe (`Performer.troupe`, `billedAs`), so

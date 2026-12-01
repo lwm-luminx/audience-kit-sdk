@@ -34,7 +34,7 @@ public enum class StaffApp(
 
     /**
      * audiencekit.com's page for the app, which sends each phone to its store (or the beta): the link and QR code to
-     * share. [source] (the app's package, say) goes along as `utm_source`.
+     * share. [source] and campaign are ignored: no tracking parameters.
      */
     public fun downloadUrl(source: String? = null, campaign: String = "staff_app"): String =
         PlatformCredit.platformUrl("apps/$key/", campaign, source)

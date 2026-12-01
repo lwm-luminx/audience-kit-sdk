@@ -6,9 +6,8 @@ import Foundation
 /// audiencekit.com's band uses. `PlatformCreditFooter` (AudienceKitUI) draws it on iOS; Android's
 /// `com.audiencekit.PlatformCredit` holds the same words, links and colours so both apps say the same thing.
 ///
-/// Every link carries `utm_source` (the app's bundle ID), `utm_medium=app` and `utm_campaign` (which part of the
-/// credit was tapped), so audiencekit.com's analytics show which apps send people. Nothing about the person goes
-/// with it.
+/// Links carry no tracking (`utm_*`) parameters (Rick, 2026-12-01: "we shouldn't be doing those kinds of trackers").
+/// `source` and `campaign` are still taken so callers don't change, and are ignored.
 public enum PlatformCredit {
     public static let platformName = "AudienceKit"
     public static let companyName = "Love Wins Media"
@@ -51,18 +50,18 @@ public enum PlatformCredit {
         Policy(title: "Contact", path: "contact/"),
     ]
 
-    /// A link to `path` on audiencekit.com, tagged with the app it came from and what was tapped.
+    /// A link to `path` on audiencekit.com.
     public static func platformURL(path: String = "", campaign: String = "credit",
                                    source: String? = Bundle.main.bundleIdentifier) -> URL {
         tagged(platformSite, path: path, campaign: campaign, source: source)
     }
 
-    /// lovewins.media, tagged the same way.
+    /// lovewins.media.
     public static func companyURL(source: String? = Bundle.main.bundleIdentifier) -> URL {
         tagged(companySite, path: "", campaign: "credit", source: source)
     }
 
-    /// The call to action's link: audiencekit.com's front page, campaign `venue_cta`.
+    /// The call to action's link: audiencekit.com's front page.
     public static func callToActionURL(source: String? = Bundle.main.bundleIdentifier) -> URL {
         platformURL(campaign: "venue_cta", source: source)
     }
@@ -76,14 +75,10 @@ public enum PlatformCredit {
     public static let gradientLight = ["#db2777", "#d97706"]
     public static let gradientDark = ["#f472b6", "#fbbf24"]
 
-    private static func tagged(_ site: URL, path: String, campaign: String, source: String?) -> URL {
+    /// `site` + `path`, as is: no tracking parameters (`campaign` and `source` are ignored).
+    private static func tagged(_ site: URL, path: String, campaign _: String, source _: String?) -> URL {
         var components = URLComponents(url: site.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         if components.path.isEmpty { components.path = "/" }
-        components.queryItems = [
-            URLQueryItem(name: "utm_source", value: source?.isEmpty == false ? source : "audiencekit-app"),
-            URLQueryItem(name: "utm_medium", value: "app"),
-            URLQueryItem(name: "utm_campaign", value: campaign),
-        ]
         return components.url ?? site
     }
 }

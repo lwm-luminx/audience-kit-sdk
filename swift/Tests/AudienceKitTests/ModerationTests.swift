@@ -76,3 +76,8 @@ private func moderationClient(_ stub: Stub) -> AudienceKitClient {
     #expect(ReportCopy.reasons.contains("Intimate image shared without consent"))
     #expect(ReportTarget.allCases.count == 8)
 }
+
+@Test func theReportCopyNamesWhoABlockBlocks() {
+    #expect(ReportCopy.block("Casey K.") == "Block Casey K.")
+    #expect(ReportCopy.reportComment == "Report comment")
+}

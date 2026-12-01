@@ -44,7 +44,7 @@ private let readyJSON = """
         #expect(orders[1].statusLine == "Ready! Pick it up at the patio bar")
         #expect(orders[1].readyAt != nil)
         #expect(orders[1].createdAt != nil)
-        #expect(orders.allSatisfy(\.isOpen))
+        #expect(orders.allSatisfy { $0.isOpen })
         let request = try #require(stub.requests.first)
         #expect(request.operationName == "MyPickupOrders")
         #expect(request.variables["id"] as? String == "v-1")

@@ -37,6 +37,7 @@ public enum CardKind {
     public static let venuesFriends = "venues.friends"
     public static let venuesTonight = "venues.tonight"
     public static let venuesAll = "venues.all"
+    public static let venuesSpaces = "venues.spaces"
     public static let venuesThinCity = "venues.thinCity"
     /// A locale on the Everywhere view (``LayoutCard/localeID``) with a few of its venues (``LayoutCard/venueIDs``) to
     /// show in turn. Tapping it opens the ``LayoutScreen/locale`` layout for that locale.

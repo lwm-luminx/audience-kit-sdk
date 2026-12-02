@@ -50,6 +50,7 @@ public object CardKind {
     public const val VENUES_FRIENDS: String = "venues.friends"
     public const val VENUES_TONIGHT: String = "venues.tonight"
     public const val VENUES_ALL: String = "venues.all"
+    public const val VENUES_SPACES: String = "venues.spaces"
     public const val VENUES_THIN_CITY: String = "venues.thinCity"
 
     /** A locale on the Everywhere view (localeId) with a few of its venues (venueIds) to show in turn. */

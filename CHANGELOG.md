@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: deduplicate StaffKitServices GraphQL fragments and safety alert mutations (0.128.0). `ZoneLineups` and
+  `VenueNights` share `VelvetLineupSlot`, `VelvetLineupTask` and `VelvetAppearance` GraphQL fragments across lineup
+  queries and mutations; `SafetyAlerts` and `SafetyResponders` share `StaffSafetyAlertMutations` for alert mutations.
+  `graphql/*.graphql` are updated with the API's extracted shared GraphQL and StaffQL interfaces.
 - Swift: report and block from the staff apps (App Store guideline 1.2, Velvet iOS rejection 2026-12-01) (0.127.0).
   `AudienceManagementSession.reportContent(_:id:reason:block:)`, `blockUser(_:)` and `unblockUser(_:)` call the
   staff endpoint's `reportContent`/`blockUser`/`unblockUser` (a signed-in person, not a venue device).

@@ -116,61 +116,47 @@ public struct SafetyResponderClient: Sendable {
 
     @discardableResult
     public func see(id: String) async throws -> StaffSafetyAlert {
-        try await mutation("seeSafetyAlert", "mutation ArbiterSeeSafetyAlert($input: SafetyAlertSeeInput!) { seeSafetyAlert(input: $input) { safetyAlert { \(fields) } } }", ["id": .string(id)])
+        try await StaffSafetyAlertMutations.run(session, "seeSafetyAlert", "mutation ArbiterSeeSafetyAlert($input: SafetyAlertSeeInput!) { seeSafetyAlert(input: $input) { safetyAlert { \(fields) } } }", ["id": .string(id)])
     }
 
     /// "I'm on it": the guest is told `name` (or the account's first name) is here to help in the thread.
     @discardableResult
     public func acknowledge(id: String, name: String? = nil) async throws -> StaffSafetyAlert {
-        var input: [String: GraphQLValue] = ["id": .string(id)]
-        if let name, !name.isEmpty { input["staffName"] = .string(name) }
-        return try await mutation("acknowledgeSafetyAlert", "mutation ArbiterAcknowledgeSafetyAlert($input: SafetyAlertAcknowledgeInput!) { acknowledgeSafetyAlert(input: $input) { safetyAlert { \(fields) } } }", input)
+        try await StaffSafetyAlertMutations.run(session, "acknowledgeSafetyAlert", "mutation ArbiterAcknowledgeSafetyAlert($input: SafetyAlertAcknowledgeInput!) { acknowledgeSafetyAlert(input: $input) { safetyAlert { \(fields) } } }",
+                                                StaffSafetyAlertMutations.acknowledgeInput(id: id, staffName: name))
     }
 
     /// Tells AudienceKit this device took a screenshot of the alert (the crisis audit log, and a staff-only note).
     @discardableResult
     public func reportScreenshot(id: String) async throws -> StaffSafetyAlert {
-        try await mutation("reportSafetyAlertScreenshot", "mutation ArbiterReportSafetyAlertScreenshot($input: SafetyAlertScreenshotReportInput!) { reportSafetyAlertScreenshot(input: $input) { safetyAlert { \(fields) } } }", ["id": .string(id)])
+        try await StaffSafetyAlertMutations.run(session, "reportSafetyAlertScreenshot", "mutation ArbiterReportSafetyAlertScreenshot($input: SafetyAlertScreenshotReportInput!) { reportSafetyAlertScreenshot(input: $input) { safetyAlert { \(fields) } } }", ["id": .string(id)])
     }
 
     /// A message to the guest, or with `staffOnly` a note only staff and responders see (the incident's staff room).
     @discardableResult
     public func sendMessage(id: String, body: String, staffOnly: Bool = false) async throws -> StaffSafetyAlert {
-        var input: [String: GraphQLValue] = ["id": .string(id), "body": .string(body)]
-        if staffOnly { input["internal"] = .bool(true) }
-        return try await mutation("sendSafetyAlertMessage", "mutation ArbiterSendSafetyAlertMessage($input: SafetyAlertMessageSendInput!) { sendSafetyAlertMessage(input: $input) { safetyAlert { \(fields) } } }", input)
+        try await StaffSafetyAlertMutations.run(session, "sendSafetyAlertMessage", "mutation ArbiterSendSafetyAlertMessage($input: SafetyAlertMessageSendInput!) { sendSafetyAlertMessage(input: $input) { safetyAlert { \(fields) } } }",
+                                                StaffSafetyAlertMutations.messageInput(id: id, body: body, staffOnly: staffOnly))
     }
 
     /// Shares "Need support?" (crisis and support lines), with a note if you like.
     @discardableResult
     public func shareSupport(id: String, note: String?) async throws -> StaffSafetyAlert {
-        var input: [String: GraphQLValue] = ["id": .string(id)]
-        if let note, !note.isEmpty { input["note"] = .string(note) }
-        return try await mutation("shareSafetyAlertSupport", "mutation ArbiterShareSafetyAlertSupport($input: SafetyAlertSupportShareInput!) { shareSafetyAlertSupport(input: $input) { safetyAlert { \(fields) } } }", input)
+        try await StaffSafetyAlertMutations.run(session, "shareSafetyAlertSupport", "mutation ArbiterShareSafetyAlertSupport($input: SafetyAlertSupportShareInput!) { shareSafetyAlertSupport(input: $input) { safetyAlert { \(fields) } } }",
+                                                StaffSafetyAlertMutations.noteInput(id: id, note: note))
     }
 
     /// Shares one community resource in the thread (and its chat room), with a line before it if you like.
     @discardableResult
     public func shareResource(id: String, resourceID: String, note: String?) async throws -> StaffSafetyAlert {
-        var input: [String: GraphQLValue] = ["id": .string(id), "resourceId": .string(resourceID)]
-        if let note, !note.isEmpty { input["note"] = .string(note) }
-        return try await mutation("shareSafetyAlertResource", "mutation ArbiterShareSafetyAlertResource($input: SafetyAlertResourceShareInput!) { shareSafetyAlertResource(input: $input) { safetyAlert { \(fields) } } }", input)
+        try await StaffSafetyAlertMutations.run(session, "shareSafetyAlertResource", "mutation ArbiterShareSafetyAlertResource($input: SafetyAlertResourceShareInput!) { shareSafetyAlertResource(input: $input) { safetyAlert { \(fields) } } }",
+                                                StaffSafetyAlertMutations.noteInput(id: id, note: note, extra: ["resourceId": .string(resourceID)]))
     }
 
     @discardableResult
     public func close(id: String, outcome: String, note: String?) async throws -> StaffSafetyAlert {
-        var input: [String: GraphQLValue] = ["id": .string(id), "outcome": .string(outcome)]
-        if let note, !note.isEmpty { input["note"] = .string(note) }
-        return try await mutation("closeSafetyAlert", "mutation ArbiterCloseSafetyAlert($input: SafetyAlertCloseInput!) { closeSafetyAlert(input: $input) { safetyAlert { \(fields) } } }", input)
-    }
-
-    private struct Payload: Decodable, Sendable { let safetyAlert: StaffSafetyAlert? }
-
-    /// Runs one of the alert mutations, each named `name` and answering `{ safetyAlert }`.
-    private func mutation(_ name: String, _ document: String, _ input: [String: GraphQLValue]) async throws -> StaffSafetyAlert {
-        let response = try await session.graphQL(document, variables: ["input": .object(input)], as: [String: Payload?].self)
-        guard let alert = response[name]??.safetyAlert else { throw SafetyAlertError.missing }
-        return alert
+        try await StaffSafetyAlertMutations.run(session, "closeSafetyAlert", "mutation ArbiterCloseSafetyAlert($input: SafetyAlertCloseInput!) { closeSafetyAlert(input: $input) { safetyAlert { \(fields) } } }",
+                                                StaffSafetyAlertMutations.closeInput(id: id, outcome: outcome, note: note))
     }
 }
 

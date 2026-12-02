@@ -293,16 +293,17 @@ extension VenueManagementClient {
         struct Venues: Decodable, Sendable { let venue: VenueNight? }
         struct Response: Decodable, Sendable { let venues: Venues }
         let response = try await session.graphQL("""
+            fragment VelvetAppearance on Appearance { \(Self.appearanceFields) }
             query VelvetNight($id: ID!, $night: ISO8601Date) {
               venues {
                 venue(id: $id) {
                   tickets { cover { charge(night: $night) { \(Self.chargeFields) } nights { night coverCents coverMinCents coverMaxCents from until } } }
                   people {
-                    lineup(night: $night) { nodes { \(Self.appearanceFields) } }
-                    onNow { nodes { \(Self.appearanceFields) } }
-                    runningOrder(night: $night) { nodes { \(Self.appearanceFields) } }
-                    onStage { \(Self.appearanceFields) }
-                    upNext { \(Self.appearanceFields) }
+                    lineup(night: $night) { nodes { ...VelvetAppearance } }
+                    onNow { nodes { ...VelvetAppearance } }
+                    runningOrder(night: $night) { nodes { ...VelvetAppearance } }
+                    onStage { ...VelvetAppearance }
+                    upNext { ...VelvetAppearance }
                   }
                 }
               }
@@ -357,9 +358,10 @@ extension VenueManagementClient {
         // and the error is what's thrown.
         struct Response: Decodable, Sendable { let advanceLineup: LineupAdvance? }
         let response = try await session.graphQL("""
+            fragment VelvetAppearance on Appearance { \(Self.appearanceFields) }
             mutation VelvetLineupAdvance($input: LineupAdvanceInput!) {
               advanceLineup(input: $input) {
-                onStage { \(Self.appearanceFields) } upNext { \(Self.appearanceFields) } runningOrder { \(Self.appearanceFields) }
+                onStage { ...VelvetAppearance } upNext { ...VelvetAppearance } runningOrder { ...VelvetAppearance }
               }
             }
             """, variables: ["input": .object(["venueId": .string(venueID), "eventId": eventID.map(GraphQLValue.string) ?? .null,

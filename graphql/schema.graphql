@@ -115,6 +115,11 @@ type AccountDeletePayload {
   Whether the account is gone from this audience.
   """
   deleted: Boolean!
+
+  """
+  Whether the request was accepted but deletion is not complete.
+  """
+  pending: Boolean!
 }
 
 """
@@ -931,7 +936,7 @@ lineup is a venue night's own, built as the night goes, or an event's, built
 ahead. Each runs in `position` order and can be advanced like a slide deck
 (advanceLineup).
 """
-type Appearance implements Node {
+type Appearance implements IStageSegment & Node {
   """
   A segment or intermission: what runs in the venue's chat while it's on; null for nothing.
   """
@@ -1945,10 +1950,15 @@ type ArticleEdge {
 
 """
 What an audience's Soapbox news is about (Audience.article_focus): feed items
-from its LGBTQ+ publications that are off it are kept out of its apps
+from its publications that are off it are kept out of its apps
 (ArticleRelevance). No focus: nothing is filtered.
 """
 enum ArticleFocus {
+  """
+  Quilting, sewing, knitting and other fiber crafts (Fabric Wonk).
+  """
+  CRAFTS
+
   """
   LGBTQ+ people, culture, rights, nightlife and health (Hot Mess).
   """
@@ -2566,14 +2576,14 @@ type Audience implements IRelay & Node {
 
   """
   Networks every build of the apps offers to link a listing to for posting
-  (facebook, instagram), and Automatic posting with them: a server switch
-  (SOCIAL_LINK_PROVIDERS, none unless set).
+  (facebook, instagram, bluesky, mastodon), and Automatic posting with them: a
+  server switch (SOCIAL_LINK_PROVIDERS, all unless set).
   """
   socialLinkProviders: [String!]!
 
   """
   The same for TestFlight, App Review and debug builds, including
-  socialLinkProviders (SOCIAL_LINK_SANDBOX_PROVIDERS, instagram unless set).
+  socialLinkProviders (SOCIAL_LINK_SANDBOX_PROVIDERS, all unless set).
   """
   socialLinkSandboxProviders: [String!]!
 
@@ -3952,6 +3962,21 @@ type AudiencePlan {
   priceCents: Int!
 
   """
+  Whether the plan in force is a free trial AudienceKit gave (setAudienceTrial). It has the plan's limits until trialEndsAt.
+  """
+  trial: Boolean!
+
+  """
+  Whether its trial ran out and it holds no plan since. Nothing locks yet; its admins can buy the plan in Focus.
+  """
+  trialEnded: Boolean!
+
+  """
+  When its trial ends, or ended. Null if it never had one.
+  """
+  trialEndsAt: ISO8601DateTime
+
+  """
   People who have signed in to the audience, banned ones left out.
   """
   userCount: Int!
@@ -4292,7 +4317,7 @@ type AudienceSpotify {
 """
 An audience's customization of the AudienceKit design system.
 """
-type AudienceTheme {
+type AudienceTheme implements ITheme {
   """
   Token overrides for dark mode.
   """
@@ -4747,7 +4772,7 @@ type BotSender implements Sender {
 A named branding config uploaded as JSON: a starting point for an audience's
 look, next to the built-in presets (doc/BRANDING_CONFIGS.md).
 """
-type BrandingConfig {
+type BrandingConfig implements HasTimestamps & ITheme {
   """
   When it was first uploaded.
   """
@@ -6780,7 +6805,7 @@ A food pantry, shelter, clinic, STI testing, mental health, crisis or DV
 service, paged like a venue. Show title in lists and screen titles: for a DV or
 stalking resource it is a neutral title.
 """
-type CommunityResource {
+type CommunityResource implements ISupportResource {
   """
   Where it is.
   """
@@ -8745,7 +8770,7 @@ type EquipmentTrack {
 """
 An event hosted at a venue or awaiting a venue.
 """
-type Event implements HasBanner & HasCredits & HasReviews & HasTags & HasTaskTemplates & Node {
+type Event implements HasBanner & HasCredits & HasReviews & HasRollUp & HasTags & HasTaskTemplates & INamedEntity & IScheduledEvent & Node {
   """
   The instance's IArticles mixin. Left out of the schema where its module isn't installed.
   """
@@ -9208,7 +9233,7 @@ type EventCounts {
 """
 The local Cover implementation of an event's cover.
 """
-type EventCoverView implements IEventCover {
+type EventCoverView implements ICoverPricing & IEventCover {
   """
   The cover that night instead of the venue's, in cents: 0 for none, null for the venue's.
   """
@@ -10044,7 +10069,7 @@ type EventRSVPPayload {
 A recurring event, such as "first Friday of the month". Its occurrences are
 ordinary events, put on the calendar 90 days ahead.
 """
-type EventSeries implements HasBanner & HasTags & HasTaskTemplates & Node {
+type EventSeries implements HasBanner & HasRollUp & HasTags & HasTaskTemplates & INamedEntity & IScheduledEvent & Node {
   """
   Its banner, which its occurrences show until one has its own.
   """
@@ -11946,6 +11971,33 @@ interface HasReviews {
 }
 
 """
+A record items can be linked to and rolled up onto (doc/ROLL_UP.md).
+"""
+interface HasRollUp {
+  """
+  Items linked to it or to anything under it (a venue's events and series, a
+  locale's venues), one row per item, newest first. Only linked items, unless an
+  admin asks for suggested or rejected ones too.
+  """
+  rollUp(
+    """
+    Only these kinds of items.
+    """
+    itemKinds: [EntityLinkItemKind!]
+
+    """
+    At most this many (up to 200).
+    """
+    limit: Int = 50
+
+    """
+    Links in these states; anything but LINKED needs an admin.
+    """
+    statuses: [EntityLinkStatus!] = [LINKED]
+  ): [EntityLink!]!
+}
+
+"""
 Something its audience can tag: a person, event, series or venue.
 """
 interface HasTags {
@@ -13402,6 +13454,106 @@ interface ICharge {
 }
 
 """
+A venue's or locale's chat room metadata: whether it is open, its provider, and its external links.
+"""
+interface IChatRoomSummary {
+  """
+  Whether the signed-in user can join the room right now.
+  """
+  open: Boolean!
+
+  """
+  Who runs the room: its audience's provider.
+  """
+  provider: ChatProvider!
+
+  """
+  Whether the room is a read-only mirror of an external channel.
+  """
+  readOnly: Boolean!
+
+  """
+  Where to reply when readOnly is true; null otherwise.
+  """
+  replyUrl: String
+
+  """
+  External room link when provider.inApp is false; null on AudienceKit.
+  """
+  url: String
+}
+
+"""
+A checkable task on a lineup entry or back-of-house room checklist.
+"""
+interface IChecklistItem {
+  """
+  Whether it is done.
+  """
+  done: Boolean!
+
+  """
+  When someone ticked it.
+  """
+  doneAt: ISO8601DateTime
+
+  """
+  Who ticked it: their full name.
+  """
+  doneByName: String
+
+  """
+  Its identifier.
+  """
+  id: ID!
+
+  """
+  More about it.
+  """
+  note: String
+
+  """
+  What to do.
+  """
+  title: String!
+}
+
+"""
+Cover-charge pricing: base amount, group rate, sliding-scale bounds, and active charge.
+"""
+interface ICoverPricing {
+  """
+  The cover amount in cents.
+  """
+  cents: Int
+
+  """
+  The cover charge in effect, if any.
+  """
+  charge: CoverCharge
+
+  """
+  Group rate price per cover, in cents.
+  """
+  groupCents: Int
+
+  """
+  Covers in one order required to earn the group rate.
+  """
+  groupSize: Int
+
+  """
+  Sliding-scale maximum, in cents.
+  """
+  maxCents: Int
+
+  """
+  Sliding-scale minimum, in cents; null for a fixed cover.
+  """
+  minCents: Int
+}
+
+"""
 How an event's chat room (its venue's, while it's on) gets people talking: the
 prompts it shows, and when (ChatPrompts). Its staff only. Change it with
 setEventChatPrompts.
@@ -13457,7 +13609,7 @@ interface IEventChat @mixin(extensionKey: "chat", field: "chat", on: ["Event"]) 
 An event's cover, inside its tickets (Event.tickets { cover }): its own for the
 night, or its venue's. Its charge is also one of tickets.offers.
 """
-interface IEventCover @mixin(extensionKey: "cover", field: "cover", null: false, on: ["EventTickets"]) {
+interface IEventCover implements ICoverPricing @mixin(extensionKey: "cover", field: "cover", null: false, on: ["EventTickets"]) {
   """
   The cover that night instead of the venue's, in cents: 0 for none, null for the venue's.
   """
@@ -14051,7 +14203,7 @@ interface IKaraokeAccount {
 An event that is a karaoke night, run with its venue's karaoke partner. A facet:
 only events marked as karaoke nights have it, not every event at a karaoke venue.
 """
-interface IKaraokeNight @facet(tag: "karaoke") @mixin(extensionKey: "karaoke", field: "karaoke", on: ["Event"], tag: "karaoke") {
+interface IKaraokeNight implements IKaraokeSession @facet(tag: "karaoke") @mixin(extensionKey: "karaoke", field: "karaoke", on: ["Event"], tag: "karaoke") {
   """
   The partner's page singers open to join the night's session and request songs. Null without a session.
   """
@@ -14107,6 +14259,36 @@ interface IKaraokeNight @facet(tag: "karaoke") @mixin(extensionKey: "karaoke", f
   (Event.playlist) plays with the lyrics on the venue's screens.
   """
   singAlong: Boolean!
+}
+
+"""
+A karaoke partner session on a venue or karaoke night: provider, join link, code and singer queue.
+"""
+interface IKaraokeSession {
+  """
+  The partner's page singers open to join and request songs.
+  """
+  joinUrl: String
+
+  """
+  The karaoke partner key, e.g. karafun or sing_along.
+  """
+  provider: String
+
+  """
+  The partner's display name, e.g. KaraFun.
+  """
+  providerName: String
+
+  """
+  The singer queue, soonest first, when readable.
+  """
+  queue: [KaraokeQueueEntry!]
+
+  """
+  The active session code on the partner, when applicable.
+  """
+  sessionCode: String
 }
 
 """
@@ -14169,7 +14351,7 @@ interface IListingProfile @mixin(extensionKey: "listings", field: "profile", nul
 """
 A locale's chat room, as the signed-in user sees it from outside: whether they can join it and its last few lines.
 """
-interface ILocaleChat @mixin(extensionKey: "chat", field: "chat", null: false, on: ["Locale"]) {
+interface ILocaleChat implements IChatRoomSummary @mixin(extensionKey: "chat", field: "chat", null: false, on: ["Locale"]) {
   """
   Whether the signed-in user can join it: they are out in the locale and not at
   one of its venues, or they are an admin. Apps hide the way in when it is false.
@@ -14430,6 +14612,66 @@ interface ILocaleVenues @mixin(extensionKey: "venues", field: "venues", null: fa
 }
 
 """
+A venue or talent listing (Person) managed in Velvet, Backstage or Focus.
+"""
+interface IManagedListing {
+  """
+  Its hero or banner image.
+  """
+  bannerUrl: PhotoURL
+
+  """
+  Its public description or bio.
+  """
+  description: String
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  Its display name.
+  """
+  name: String
+
+  """
+  Its display order.
+  """
+  order: Int!
+}
+
+"""
+A cataloged media entry in an audience: an item, playlist, film/series title or song.
+"""
+interface IMediaCatalogEntry {
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  The curator's note; null for none.
+  """
+  note: String
+
+  """
+  What it is, lowercase, and the curator's own.
+  """
+  tags: [String!]!
+
+  """
+  Its title.
+  """
+  title: String!
+
+  """
+  When it came out or started.
+  """
+  year: Int
+}
+
+"""
 A chat moderator (a Moderation::Provider): a service that receives chat events
 (messages, joins, reports, kicks, bans) and can remove messages and warn, kick
 or ban people. Shows where it runs, the events it reads, the actions it can take
@@ -14512,6 +14754,21 @@ type IModerationProviderEdge {
   The item at the end of the edge.
   """
   node: IModerationProvider
+}
+
+"""
+A named record in the graph: a venue, person, locale, event or event series.
+"""
+interface INamedEntity {
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  Its display name.
+  """
+  name: String
 }
 
 """
@@ -14997,6 +15254,136 @@ An ISO 8601-encoded datetime
 scalar ISO8601DateTime @specifiedBy(url: "https://tools.ietf.org/html/rfc3339")
 
 """
+An event or recurring event series, with its banner, locale and playlist.
+"""
+interface IScheduledEvent {
+  """
+  Its banner image.
+  """
+  bannerUrl: PhotoURL
+
+  """
+  What it is.
+  """
+  description: String
+
+  """
+  Its UUID.
+  """
+  id: ID!
+
+  """
+  The locale where it takes place.
+  """
+  locale: Locale
+
+  """
+  Its display name.
+  """
+  name: String
+
+  """
+  What it plays (a Spotify link), if any.
+  """
+  playlist: EventPlaylist
+}
+
+"""
+A timed stage segment in a running order: an appearance, lineup step or scene.
+"""
+interface IStageSegment {
+  """
+  When it came off stage, if it has.
+  """
+  cameOffAt: ISO8601DateTime
+
+  """
+  What transition or ending it goes to.
+  """
+  endsTo: ShowEndsTo
+
+  """
+  What it is billed as.
+  """
+  title: String
+
+  """
+  When it went on stage, if it has.
+  """
+  wentOnAt: ISO8601DateTime
+}
+
+"""
+A community resource or support line someone can call, text or open.
+"""
+interface ISupportResource {
+  """
+  What it offers or who it is for.
+  """
+  description: String
+
+  """
+  Its identifier.
+  """
+  id: ID!
+
+  """
+  Its name.
+  """
+  name: String!
+
+  """
+  The number to call.
+  """
+  phone: String
+
+  """
+  The number to text.
+  """
+  textNumber: String
+
+  """
+  Its website.
+  """
+  url: String
+}
+
+"""
+A design-system theme customization: preset, light and dark token overrides, fonts, logos and tagline.
+"""
+interface ITheme {
+  """
+  Token overrides for dark mode.
+  """
+  dark: [ThemeToken!]!
+
+  """
+  Fonts for headings and body text.
+  """
+  fonts: ThemeFonts!
+
+  """
+  Token overrides for light mode.
+  """
+  light: [ThemeToken!]!
+
+  """
+  Logo images.
+  """
+  logos: ThemeLogos!
+
+  """
+  Design system preset, e.g. default or hot_mess.
+  """
+  preset: String!
+
+  """
+  One-line tagline.
+  """
+  tagline: String
+}
+
+"""
 How fans can tip a performer: links to Cash App or Venmo, or paying in the app.
 """
 interface ITipping @mixin(extensionKey: "tipping", field: "tipping", on: ["Person"]) {
@@ -15240,7 +15627,7 @@ interface IVenueBingo @mixin(extensionKey: "trivia", field: "bingo", null: false
 A venue's chat room, as the signed-in user sees it from outside: whether they
 can join it, its last few lines and its pinned announcement.
 """
-interface IVenueChat @mixin(extensionKey: "chat", field: "chat", null: false, on: ["Venue"]) {
+interface IVenueChat implements IChatRoomSummary @mixin(extensionKey: "chat", field: "chat", null: false, on: ["Venue"]) {
   """
   Whether the signed-in user can join it: they are here, or they are an admin. Apps hide the way in when it is false.
   """
@@ -15313,7 +15700,7 @@ A venue's cover charge, inside its tickets (Venue.tickets { cover }): what it
 usually charges and when, changes on coming nights, and its door. Its charge for
 a night is also one of tickets.offers.
 """
-interface IVenueCover @mixin(extensionKey: "cover", field: "cover", null: false, on: ["VenueTickets"]) {
+interface IVenueCover implements ICoverPricing @mixin(extensionKey: "cover", field: "cover", null: false, on: ["VenueTickets"]) {
   """
   Whether the viewer can scan passes: the audience's admins and its listing managers.
   """
@@ -15523,7 +15910,7 @@ A venue's karaoke: its connections to karaoke partners, and the defaults its
 karaoke nights use unless they have their own. A facet: only venues connected to
 a partner have it.
 """
-interface IVenueKaraoke @facet(tag: "karaoke") @mixin(extensionKey: "karaoke", field: "karaoke", on: ["Venue"], tag: "karaoke") {
+interface IVenueKaraoke implements IKaraokeSession @facet(tag: "karaoke") @mixin(extensionKey: "karaoke", field: "karaoke", on: ["Venue"], tag: "karaoke") {
   """
   Its connections to karaoke partners, each as its provider shows it. Admins and
   its listing managers only; null for everyone else.
@@ -16112,7 +16499,7 @@ type KaraFunAccount implements IKaraokeAccount {
 """
 The local Karaoke implementation of a karaoke night.
 """
-type KaraokeNightView implements IKaraokeNight {
+type KaraokeNightView implements IKaraokeNight & IKaraokeSession {
   """
   The partner's page singers open to join the night's session and request songs. Null without a session.
   """
@@ -16531,7 +16918,7 @@ enum LineupPhase {
 """
 One step of a show, in order: a scene of an act, a break, or (in a zone night) an event.
 """
-type LineupStep {
+type LineupStep implements IStageSegment {
   """
   A scene: its act.
   """
@@ -16628,7 +17015,7 @@ Something to get done for a lineup entry: from its venue's, event series',
 event's or talent's task templates, or added to the entry alone. Any can be
 removed from the entry. Shown only to the people working the show.
 """
-type LineupTask {
+type LineupTask implements IChecklistItem {
   """
   What ticks it by itself; null when someone ticks it.
   """
@@ -17377,7 +17764,7 @@ type LiveSong {
 """
 A geographic area containing venues and featured people.
 """
-type Locale implements HasBanner & HasCredits & HasTimestamps & Node {
+type Locale implements HasBanner & HasCredits & HasRollUp & HasTimestamps & INamedEntity & Node {
   """
   The locales it lies within, outermost first (a congressional district's: its
   country, then its state). Empty for a top-level locale.
@@ -17589,7 +17976,7 @@ type Locale implements HasBanner & HasCredits & HasTimestamps & Node {
 """
 The local Chat implementation of a locale's chat room.
 """
-type LocaleChatView implements ILocaleChat {
+type LocaleChatView implements IChatRoomSummary & ILocaleChat {
   """
   Whether the signed-in user can join it: they are out in the locale and not at
   one of its venues, or they are an admin. Apps hide the way in when it is false.
@@ -19163,7 +19550,7 @@ One thing to watch or play: a film, an episode, a scene, a music video, a
 recording (a Spotify track), a live version, a podcast episode or other audio.
 Scenes, music videos, recordings and live versions are variants of a song.
 """
-type MediaItem {
+type MediaItem implements IMediaCatalogEntry {
   """
   AcoustID's id for the audio's fingerprint, when known.
   """
@@ -19494,7 +19881,7 @@ enum MediaLicenseStatus {
 An ordered collection of media items: a TV series (its episodes, by season), an
 album, a playlist (a night's Spotify playlist, or a curated one) or a podcast.
 """
-type MediaPlaylist {
+type MediaPlaylist implements IMediaCatalogEntry {
   """
   An album's or podcast's artists or hosts.
   """
@@ -19696,7 +20083,7 @@ A song as written, not one recording of it: "Defying Gravity". Its variants are
 the media items that perform it: a scene in a film or telecast, a Spotify
 recording, a live version, a music video.
 """
-type MediaSong {
+type MediaSong implements IMediaCatalogEntry {
   """
   Its UUID.
   """
@@ -19766,7 +20153,7 @@ type MediaSong {
 """
 A film or television title the audience recommends, linked to its IMDb page. Open imdbUrl for its plot, cast and rating.
 """
-type MediaTitle implements HasCredits & HasReviews {
+type MediaTitle implements HasCredits & HasReviews & IMediaCatalogEntry {
   """
   The songs show-tune nights play from it, listed ones only.
   """
@@ -20738,6 +21125,7 @@ type Mutation {
   everything they did here (see AudienceMemberEraser), and signs them out of
   this audience's apps. Their accounts in other audiences stay; when this was
   their last one, the whole account goes (UserDataEraser). It can't be undone.
+  Required retention can delay completion; check deleted and pending.
   """
   deleteAccount(
     """
@@ -21372,9 +21760,8 @@ type Mutation {
   """
   Turns "Show me at venues" on or off for the signed-in user. Off takes effect
   at once: nobody sees which venue they are at or whether they are in a chat
-  room, and they stop seeing that about everyone else too. On takes effect 14
-  days after they ask (`showsAtVenuesAt`), and turning it off again before then
-  cancels the ask. Asking twice in six months files a report for the audience's admins.
+  room, and they stop seeing that about everyone else too. On also takes effect
+  at once. Changing this choice does not file an abuse report.
   """
   setShowAtVenues(
     """
@@ -22833,7 +23220,7 @@ type PeopleCard implements ICard {
 """
 A performer, host or group featured in an audience.
 """
-type Person implements HasBanner & HasReviews & HasTags & HasTaskTemplates & Node {
+type Person implements HasBanner & HasReviews & HasRollUp & HasTags & HasTaskTemplates & IManagedListing & INamedEntity & Node {
   """
   The instance's IArticles mixin. Left out of the schema where its module isn't installed.
   """
@@ -27329,6 +27716,11 @@ type SafetyAlert {
   concerns: [SafetyAlertConcern!]!
 
   """
+  Whether staff opened this as an out-of-band consult with Arbiter.
+  """
+  consult: Boolean!
+
+  """
   When a licensed crisis counselor joined.
   """
   counselorJoinedAt: ISO8601DateTime
@@ -27362,6 +27754,16 @@ type SafetyAlert {
   Sent by scanning the venue's safety poster.
   """
   fromSafetyPoster: Boolean!
+
+  """
+  Whether the customer has been invited into a consult group chat.
+  """
+  guestInvited: Boolean!
+
+  """
+  When the customer was invited into the consult.
+  """
+  guestInvitedAt: ISO8601DateTime
 
   """
   Its UUID.
@@ -27989,7 +28391,7 @@ enum SaleShareOptOutSource {
 One number in an act: drag sets are an act of N performances, each maybe by one
 of its performers and on a track from the back-of-house room.
 """
-type Scene {
+type Scene implements IStageSegment {
   """
   A night playlist's song: who recorded it, as Spotify lists them.
   """
@@ -29980,7 +30382,7 @@ type Subscription {
 """
 A crisis or support line the guest can call, text or open.
 """
-type SupportLine {
+type SupportLine implements ISupportResource {
   """
   One line on who it is for.
   """
@@ -32011,7 +32413,7 @@ type UserState {
   showAtVenues: Boolean!
 
   """
-  When they will be shown again, 14 days after asking; null when shown now or when they have not asked.
+  A previously scheduled opt-in; null after a new choice, which takes effect immediately.
   """
   showsAtVenuesAt: ISO8601DateTime
 
@@ -32147,7 +32549,7 @@ enum VelvetSubscriptionStatus {
 """
 A venue in the audience.
 """
-type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags & HasTaskTemplates & HasTimestamps & Node {
+type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasRollUp & HasTags & HasTaskTemplates & HasTimestamps & IManagedListing & INamedEntity & Node {
   """
   How busy it is right now, approximately. Admins and its managers only.
   """
@@ -32596,7 +32998,7 @@ type VenueBingoView implements IVenueBingo {
 """
 The local Chat implementation of a venue's chat room.
 """
-type VenueChatView implements IVenueChat {
+type VenueChatView implements IChatRoomSummary & IVenueChat {
   """
   Whether the signed-in user can join it: they are here, or they are an admin. Apps hide the way in when it is false.
   """
@@ -32687,7 +33089,7 @@ type VenueConnection {
 """
 The local Cover implementation of a venue's cover charge.
 """
-type VenueCoverView implements IVenueCover {
+type VenueCoverView implements ICoverPricing & IVenueCover {
   """
   Whether the viewer can scan passes: the audience's admins and its listing managers.
   """
@@ -32918,7 +33320,7 @@ type VenueFriendsView implements IVenueFriends {
 """
 The local Karaoke implementation of a venue's karaoke defaults.
 """
-type VenueKaraokeView implements IVenueKaraoke {
+type VenueKaraokeView implements IKaraokeSession & IVenueKaraoke {
   """
   Its connections to karaoke partners, each as its provider shows it. Admins and
   its listing managers only; null for everyone else.

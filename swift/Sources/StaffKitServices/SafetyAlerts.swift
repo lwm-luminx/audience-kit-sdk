@@ -339,41 +339,36 @@ extension VenueManagementClient {
     /// Records that this device opened the alert, so the guest sees "Seen by staff".
     @discardableResult
     public func seeSafetyAlert(id: String) async throws -> StaffSafetyAlert {
-        try await safetyAlertMutation("seeSafetyAlert", "mutation VelvetSeeSafetyAlert($input: SafetyAlertSeeInput!) { seeSafetyAlert(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }", ["id": .string(id)])
+        try await StaffSafetyAlertMutations.run(session, "seeSafetyAlert", "mutation VelvetSeeSafetyAlert($input: SafetyAlertSeeInput!) { seeSafetyAlert(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }", ["id": .string(id)])
     }
 
     /// "I'm on it": the guest is told `staffName` (or the shift's name) is on the way.
     @discardableResult
     public func acknowledgeSafetyAlert(id: String, staffName: String? = nil) async throws -> StaffSafetyAlert {
-        var input: [String: GraphQLValue] = ["id": .string(id)]
-        if let staffName, !staffName.isEmpty { input["staffName"] = .string(staffName) }
-        return try await safetyAlertMutation("acknowledgeSafetyAlert", "mutation VelvetAcknowledgeSafetyAlert($input: SafetyAlertAcknowledgeInput!) { acknowledgeSafetyAlert(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }", input)
+        try await StaffSafetyAlertMutations.run(session, "acknowledgeSafetyAlert", "mutation VelvetAcknowledgeSafetyAlert($input: SafetyAlertAcknowledgeInput!) { acknowledgeSafetyAlert(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }",
+                                                StaffSafetyAlertMutations.acknowledgeInput(id: id, staffName: staffName))
     }
 
     /// Sends a message to the guest in the alert's private thread, or with `staffOnly` a note only staff and
     /// responders see (the incident's staff room).
     @discardableResult
     public func sendSafetyAlertMessage(id: String, body: String, staffOnly: Bool = false) async throws -> StaffSafetyAlert {
-        var input: [String: GraphQLValue] = ["id": .string(id), "body": .string(body)]
-        if staffOnly { input["internal"] = .bool(true) }
-        return try await safetyAlertMutation("sendSafetyAlertMessage", "mutation VelvetSendSafetyAlertMessage($input: SafetyAlertMessageSendInput!) { sendSafetyAlertMessage(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }",
-                                             input)
+        try await StaffSafetyAlertMutations.run(session, "sendSafetyAlertMessage", "mutation VelvetSendSafetyAlertMessage($input: SafetyAlertMessageSendInput!) { sendSafetyAlertMessage(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }",
+                                                StaffSafetyAlertMutations.messageInput(id: id, body: body, staffOnly: staffOnly))
     }
 
     /// Shares "Need support?" with the guest, with a note if you like.
     @discardableResult
     public func shareSafetyAlertSupport(id: String, note: String?) async throws -> StaffSafetyAlert {
-        var input: [String: GraphQLValue] = ["id": .string(id)]
-        if let note, !note.isEmpty { input["note"] = .string(note) }
-        return try await safetyAlertMutation("shareSafetyAlertSupport", "mutation VelvetShareSafetyAlertSupport($input: SafetyAlertSupportShareInput!) { shareSafetyAlertSupport(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }", input)
+        try await StaffSafetyAlertMutations.run(session, "shareSafetyAlertSupport", "mutation VelvetShareSafetyAlertSupport($input: SafetyAlertSupportShareInput!) { shareSafetyAlertSupport(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }",
+                                                StaffSafetyAlertMutations.noteInput(id: id, note: note))
     }
 
     /// Closes the alert with how it went; the guest only hears that it's closed.
     @discardableResult
     public func closeSafetyAlert(id: String, outcome: String, note: String?) async throws -> StaffSafetyAlert {
-        var input: [String: GraphQLValue] = ["id": .string(id), "outcome": .string(outcome)]
-        if let note, !note.isEmpty { input["note"] = .string(note) }
-        return try await safetyAlertMutation("closeSafetyAlert", "mutation VelvetCloseSafetyAlert($input: SafetyAlertCloseInput!) { closeSafetyAlert(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }", input)
+        try await StaffSafetyAlertMutations.run(session, "closeSafetyAlert", "mutation VelvetCloseSafetyAlert($input: SafetyAlertCloseInput!) { closeSafetyAlert(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }",
+                                                StaffSafetyAlertMutations.closeInput(id: id, outcome: outcome, note: note))
     }
 
     /// Tells AudienceKit this device took a screenshot of the alert: it goes in the crisis audit log and, while the
@@ -381,17 +376,42 @@ extension VenueManagementClient {
     /// is on screen; Android blocks the screenshot instead.
     @discardableResult
     public func reportSafetyAlertScreenshot(id: String) async throws -> StaffSafetyAlert {
-        try await safetyAlertMutation("reportSafetyAlertScreenshot", "mutation VelvetReportSafetyAlertScreenshot($input: SafetyAlertScreenshotReportInput!) { reportSafetyAlertScreenshot(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }", ["id": .string(id)])
+        try await StaffSafetyAlertMutations.run(session, "reportSafetyAlertScreenshot", "mutation VelvetReportSafetyAlertScreenshot($input: SafetyAlertScreenshotReportInput!) { reportSafetyAlertScreenshot(input: $input) { safetyAlert { \(Self.safetyAlertFields) } } }", ["id": .string(id)])
     }
+}
 
-    private struct SafetyAlertPayload: Decodable, Sendable { let safetyAlert: StaffSafetyAlert? }
+/// Shared safety-alert mutation runner and input builders for Velvet (`VenueManagementClient`) and Arbiter (`SafetyResponderClient`).
+enum StaffSafetyAlertMutations {
+    private struct Payload: Decodable, Sendable { let safetyAlert: StaffSafetyAlert? }
 
-    /// Runs one of the alert mutations, each named `name` and answering `{ safetyAlert }`.
-    private func safetyAlertMutation(_ name: String, _ document: String, _ input: [String: GraphQLValue]) async throws -> StaffSafetyAlert {
-        let response = try await session.graphQL(document, variables: ["input": .object(input)],
-                                                 as: [String: SafetyAlertPayload?].self)
+    static func run(_ session: AudienceManagementSession, _ name: String, _ document: String,
+                    _ input: [String: GraphQLValue]) async throws -> StaffSafetyAlert {
+        let response = try await session.graphQL(document, variables: ["input": .object(input)], as: [String: Payload?].self)
         guard let alert = response[name]??.safetyAlert else { throw SafetyAlertError.missing }
         return alert
+    }
+
+    static func acknowledgeInput(id: String, staffName: String?) -> [String: GraphQLValue] {
+        var input: [String: GraphQLValue] = ["id": .string(id)]
+        if let staffName, !staffName.isEmpty { input["staffName"] = .string(staffName) }
+        return input
+    }
+
+    static func messageInput(id: String, body: String, staffOnly: Bool) -> [String: GraphQLValue] {
+        var input: [String: GraphQLValue] = ["id": .string(id), "body": .string(body)]
+        if staffOnly { input["internal"] = .bool(true) }
+        return input
+    }
+
+    static func noteInput(id: String, note: String?, extra: [String: GraphQLValue] = [:]) -> [String: GraphQLValue] {
+        var input = extra
+        input["id"] = .string(id)
+        if let note, !note.isEmpty { input["note"] = .string(note) }
+        return input
+    }
+
+    static func closeInput(id: String, outcome: String, note: String?) -> [String: GraphQLValue] {
+        noteInput(id: id, note: note, extra: ["outcome": .string(outcome)])
     }
 }
 

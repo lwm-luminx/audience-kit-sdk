@@ -355,8 +355,9 @@ public struct LineupCue: RawRepresentable, Codable, Sendable, Hashable {
 
 extension VenueManagementClient {
     static let lineupStepFields = "id targetId kind title performers { id name avatarUrl } state wentOnAt cameOffAt endsTo act { id } entry { id } lineup { id }"
-    static let zoneEntryFields = "\(appearanceFields) \(showEntryFields) \(showDetailsFields) endsTo venueWide lineup { id } afterScene { id } scenes { performers { id name avatarUrl } endsTo wentOnAt cameOffAt }"
-    static let zoneLineupFields = "id name zoneName zone { id } night phase opensAt closesAt startedAt endedAt sceneEndsTo title event { id name startAt endAt } hosts { id name avatarUrl } current { \(lineupStepFields) } upNext { \(lineupStepFields) } entries { \(zoneEntryFields) }"
+    static let zoneSceneFields = "id title seconds gapSeconds gapNote setupSeconds setupNote lengthSeconds note endsTo wentOnAt cameOffAt performer { id name avatarUrl } performers { id name avatarUrl } track { id name }"
+    static let zoneEntryFields = "\(appearanceFields) entryKind activity curtainCallMinutes durationMinutes estimatedMinutes missingTracks projectedStartsAt projectedEndsAt lateMinutes flexible minMinutes maxMinutes extraMinutes preshowMinutes notes triviaSet { key title } triviaDriver triviaReveal endsTo venueWide lineup { id } afterScene { id } scenes { \(zoneSceneFields) }"
+    static let zoneLineupFields = "id name zoneName zone { id } night phase opensAt closesAt startedAt endedAt sceneEndsTo title event { id name startAt endAt } hosts { id name avatarUrl } current { ...ZoneLineupStep } upNext { ...ZoneLineupStep } entries { ...ZoneLineupEntry }"
     static let stageZoneFields = "id name isDefault position"
 
     /// A venue night by zone (tonight when nil, as "yyyy-MM-dd" otherwise): the zones, each zone's night with its
@@ -367,12 +368,15 @@ extension VenueManagementClient {
         struct Venues: Decodable, Sendable { let venue: Venue? }
         struct Response: Decodable, Sendable { let venues: Venues }
         let response = try await session.graphQL("""
+            fragment ZoneLineupStep on LineupStep { \(Self.lineupStepFields) }
+            fragment ZoneLineupEntry on Appearance { \(Self.zoneEntryFields) }
+            fragment ZoneLineupBase on Lineup { \(Self.zoneLineupFields) }
             query StaffZoneNight($id: ID!, $night: ISO8601Date) {
               venues {
                 venue(id: $id) {
                   people {
                     stageZones { \(Self.stageZoneFields) }
-                    lineups(night: $night) { \(Self.zoneLineupFields) children { \(Self.zoneLineupFields) } }
+                    lineups(night: $night) { ...ZoneLineupBase children { ...ZoneLineupBase } }
                     supportStaff(night: $night) { \(Self.supportStaffFields) lineup { id } }
                   }
                 }

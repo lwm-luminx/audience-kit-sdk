@@ -273,6 +273,8 @@ public struct CommunityResource: Codable, Sendable, Hashable, Identifiable {
     public let hours: [ResourceSlot]
     public let sessions: [ResourceSlot]
     public let intakeNote: String?
+    /// Specific religious affiliation or faith context, if any.
+    public let religiousAffiliation: String?
     public let sourceUrl: String?
     /// When its details were checked (yyyy-mm-dd); nil until someone has, and the app shows no date.
     public let checkedAt: String?

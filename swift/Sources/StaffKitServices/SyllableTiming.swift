@@ -51,10 +51,13 @@ public struct SyllableLyrics: Sendable, Equatable {
     public var lines: [Line]
     /// True when the syllable times are spread over line timing rather than aligned to the audio.
     public var estimated: Bool
+    /// Vocal pitch contour in continuous MIDI semitones at `rate` frames per second, when extracted by the aligner.
+    public var pitch: SyllableTiming.Pitch?
 
-    public init(lines: [Line], estimated: Bool = false) {
+    public init(lines: [Line], estimated: Bool = false, pitch: SyllableTiming.Pitch? = nil) {
         self.lines = lines.sorted { $0.start < $1.start }
         self.estimated = estimated
+        self.pitch = pitch
     }
 
     /// The line being sung at `position`: the last that has started, or nil before the first.
@@ -99,7 +102,7 @@ public struct SyllableLyrics: Sendable, Equatable {
             }
             return Line(start: start, end: end, syllables: syllables, mismatch: line.mismatch, timed: line.timed)
         }
-        return SyllableLyrics(lines: placed)
+        return SyllableLyrics(lines: placed, estimated: estimated, pitch: pitch)
     }
 
     /// Syllable timing spread over line timing: each line's syllables (`Syllabifier`) share the time until the next
@@ -149,7 +152,7 @@ public struct SyllableLyrics: Sendable, Equatable {
             if !line.syllables.isEmpty { sungUntil = max(line.start, line.syllables.map(\.end).max() ?? line.end) }
         }
         if let duration, !lines.isEmpty { gap(until: duration) }
-        return SyllableLyrics(lines: out, estimated: estimated)
+        return SyllableLyrics(lines: out, estimated: estimated, pitch: pitch)
     }
 
     /// The lines as plain timed lyrics (each line at its start).
@@ -192,6 +195,44 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
         }
     }
 
+    public struct Pitch: Codable, Sendable, Equatable {
+        /// Frames per second (e.g. 20.0).
+        public var rate: Double
+        /// Continuous MIDI semitones per frame (`nil` when unvoiced).
+        public var frames: [Double?]
+
+        public init(rate: Double, frames: [Double?]) {
+            self.rate = rate
+            self.frames = frames
+        }
+
+        /// Continuous MIDI pitch at `position` seconds, or `nil` if unvoiced/out of range.
+        public func midi(at position: TimeInterval) -> Double? {
+            guard rate > 0, position >= 0 else { return nil }
+            let index = Int((position * rate).rounded())
+            guard frames.indices.contains(index) else { return nil }
+            return frames[index]
+        }
+
+        /// Chroma pitch class in `0..<12` (0 = C, 9 = A) at `position` seconds.
+        public func chroma(at position: TimeInterval) -> Double? {
+            guard let value = midi(at: position) else { return nil }
+            let mod = value.truncatingRemainder(dividingBy: 12)
+            return mod < 0 ? mod + 12 : mod
+        }
+
+        /// Voiced samples within `start...end` seconds.
+        public func samples(from start: TimeInterval, to end: TimeInterval) -> [(time: TimeInterval, midi: Double?)] {
+            guard rate > 0, end > start else { return [] }
+            let first = max(0, Int(floor(start * rate)))
+            let last = min(frames.count - 1, Int(ceil(end * rate)))
+            guard first <= last else { return [] }
+            return (first...last).map { index in
+                (Double(index) / rate, frames[index])
+            }
+        }
+    }
+
     public var format: String
     public var recording: MediaRecording
     /// The works the recording sings (one for a song; several with ranges for a medley). Empty: the recording is
@@ -203,11 +244,13 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
     public var model: String
     public var createdAt: String?
     public var lines: [Line]
+    public var pitch: Pitch?
 
     public init(recording: MediaRecording, works: [RecordingWorkLink] = [], lyricVersion: String, model: String,
-                createdAt: String? = nil, lines: [Line]) {
+                createdAt: String? = nil, lines: [Line], pitch: Pitch? = nil) {
         self.format = Self.currentFormat; self.recording = recording; self.works = works
         self.lyricVersion = lyricVersion; self.model = model; self.createdAt = createdAt; self.lines = lines
+        self.pitch = pitch
     }
 
     /// The cache key: the recording's identity (`MediaRecording.key`) with the lyric and model versions.
@@ -249,7 +292,7 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
         }
         let timed = lines.filter { !$0.syllables.isEmpty }.count
         guard worded > 0, worded * 2 >= timed else { return nil }
-        return SyllableLyrics(lines: placed)
+        return SyllableLyrics(lines: placed, pitch: pitch)
     }
 
     public func joined(with lyrics: SyncedLyrics) -> SyllableLyrics? { joined(with: lyrics.lines.map(\.text)) }

@@ -2,15 +2,15 @@ import Foundation
 import AudienceCore
 import StaffKitCore
 
-/// One of a listing's social accounts on a network AudienceKit can post to (Facebook, Instagram, Bluesky): a social
+/// One of a listing's social accounts on a network AudienceKit can post to (Facebook, Instagram, Bluesky, Mastodon): a social
 /// link on the listing, with whether a token that may post as it is connected. Talent and venue managers link their
 /// Facebook Page, and the Instagram professional account linked to that Page, from the apps (see the API's
 /// doc/SOCIAL_PUBLISHING.md); the tokens never come back.
 public struct LinkedSocialAccount: Decodable, Sendable, Identifiable, Hashable {
     public let id: String
-    /// facebook, instagram or bluesky.
+    /// facebook, instagram, bluesky or mastodon.
     public let provider: String
-    /// The username or Bluesky handle, without the @.
+    /// The username, Bluesky handle or Mastodon name@server, without the leading @.
     public let handle: String
     /// The display name, as it was when connected.
     public let name: String?
@@ -54,6 +54,10 @@ public struct LinkedSocialAccounts: Sendable, Hashable {
     }
     public var facebook: LinkedSocialAccount? { account("facebook") }
     public var instagram: LinkedSocialAccount? { account("instagram") }
+    public var bluesky: LinkedSocialAccount? { account("bluesky") }
+    public var mastodon: LinkedSocialAccount? { account("mastodon") }
+    /// Whether any account is connected for posting: what Automatic posting needs before it can be bought.
+    public var hasConnected: Bool { accounts.contains(where: \.connected) }
     public func isLinked(_ provider: String) -> Bool { account(provider)?.connected == true }
 
     /// After linking Facebook: why Instagram didn't come with it, when it didn't. Through Facebook, Instagram connects
@@ -189,6 +193,45 @@ public struct SocialAccountsClient: Sendable {
             """, variables: ["input": .object(input)], as: Response.self)
         guard let payload = response.connectSocialInstagram else { throw AudienceKitError.decoding("The accounts were missing") }
         return LinkedSocialAccounts(payload.accounts)
+    }
+
+    /// Links a Bluesky account with an app password the person made for AudienceKit in Bluesky (Settings, Privacy and
+    /// security, App passwords), never their account password. No review anywhere, so it works for everyone
+    /// (`connectSocialBluesky`). Returns its accounts after.
+    public func linkBluesky(_ owner: Owner, handle: String, appPassword: String) async throws -> LinkedSocialAccounts {
+        struct Payload: Decodable, Sendable { let accounts: [LinkedSocialAccount] }
+        struct Response: Decodable, Sendable { let connectSocialBluesky: Payload? }
+        let input: [String: GraphQLValue] = [
+            "ownerId": .string(owner.id), "handle": .string(handle), "appPassword": .string(appPassword),
+        ]
+        let response = try await session.graphQL("""
+            mutation StaffConnectSocialBluesky($input: SocialBlueskyConnectInput!) {
+              connectSocialBluesky(input: $input) { accounts { id provider handle name profileUrl connected connectedAt connectedByName lastError } }
+            }
+            """, variables: ["input": .object(input)], as: Response.self)
+        guard let payload = response.connectSocialBluesky else { throw AudienceKitError.decoding("The accounts were missing") }
+        return LinkedSocialAccounts(payload.accounts)
+    }
+
+    /// The sign-in page on the person's Mastodon server (`instance`: mastodon.social, or their @name@server), for
+    /// ``MastodonSignIn``. The API registers AudienceKit on that server the first time and, once they allow it,
+    /// connects the listing's mastodon account itself; reload ``accounts(of:)`` after (`startSocialMastodon`).
+    public func mastodonAuthorizationURL(_ owner: Owner, instance: String,
+                                         app: String = Bundle.main.bundleIdentifier ?? "") async throws -> URL {
+        struct Payload: Decodable, Sendable { let authorizeUrl: String }
+        struct Response: Decodable, Sendable { let startSocialMastodon: Payload? }
+        let input: [String: GraphQLValue] = [
+            "ownerId": .string(owner.id), "instance": .string(instance), "platform": .string("ios"), "app": .string(app),
+        ]
+        let response = try await session.graphQL("""
+            mutation StaffStartSocialMastodon($input: SocialMastodonStartInput!) {
+              startSocialMastodon(input: $input) { authorizeUrl }
+            }
+            """, variables: ["input": .object(input)], as: Response.self)
+        guard let value = response.startSocialMastodon?.authorizeUrl, let url = URL(string: value) else {
+            throw AudienceKitError.decoding("The Mastodon sign-in page was missing")
+        }
+        return url
     }
 
     /// Stops posting as one of the listing's accounts and forgets its token. The account stays on the listing's

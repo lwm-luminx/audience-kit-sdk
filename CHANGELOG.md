@@ -5,12 +5,18 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
-- Swift: report and block from the staff apps (App Store guideline 1.2, Velvet iOS rejection 2026-12-01) (0.126.0).
+- Swift: report and block from the staff apps (App Store guideline 1.2, Velvet iOS rejection 2026-12-01) (0.127.0).
   `AudienceManagementSession.reportContent(_:id:reason:block:)`, `blockUser(_:)` and `unblockUser(_:)` call the
   staff endpoint's `reportContent`/`blockUser`/`unblockUser` (a signed-in person, not a venue device).
   `ReportTarget`, `ReportResult` and `ReportCopy` moved from AudienceKit to AudienceCore (AudienceKit re-exports it,
   so callers build unchanged); `ReportCopy` gains comment, post, photo and "Block <name>" wording. Not compiled
   here: Swift needs a Mac.
+- Swift: Bluesky and Mastodon posting accounts for Backstage and Velvet (0.126.0; audience_kit_api
+  doc/SOCIAL_PUBLISHING.md). `SocialAccountsClient.linkBluesky(_:handle:appPassword:)` (an app password, never the
+  account password) and `mastodonAuthorizationURL(_:instance:app:)`, which `MastodonSignIn.link(authorizationURL:)`
+  (StaffKitCore) opens in a web authentication session ending at `audiencekit-social://mastodon` with the linked
+  handle (`MastodonLink.handle(from:)`). `LinkedSocialAccounts` gains `bluesky`, `mastodon` and `hasConnected`. Neither
+  network has an app review. Not compiled in CI: needs a Mac.
 - Swift + Android: `PlatformCredit` and `StaffApp` download links carry no `utm_*` tracking parameters any more
   (Rick, 2026-12-01). `source` and `campaign` arguments are kept and ignored, so callers build unchanged. Not
   compiled here: Swift needs a Mac.

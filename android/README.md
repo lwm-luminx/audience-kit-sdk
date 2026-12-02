@@ -324,7 +324,7 @@ Cancelling the calling coroutine cancels the request.
 
 ## Development
 
-With JDK 17 (selected by the monorepo's mise configuration):
+With JDK 25:
 
 ```sh
 ./gradlew build                     # both libraries: compile, unit tests, Android lint

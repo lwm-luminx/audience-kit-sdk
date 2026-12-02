@@ -10,7 +10,10 @@ if ! command -v mise >/dev/null 2>&1; then
   curl -fsSL https://mise.run | sh
 fi
 mise settings set idiomatic_version_file_enable_tools ruby,node,bun
-mise use -g ruby@4.0.7
+mise use -g ruby@4.0.7 java@temurin-25
+JAVA_LINE='export JAVA_HOME="$(mise where java)"'
+grep -qxF "$JAVA_LINE" ~/.bashrc || echo "$JAVA_LINE" >> ~/.bashrc
+export JAVA_HOME="$(mise where java)"
 
 (cd php && composer install --no-interaction --no-progress)
 (cd node && npm ci --no-audit --no-fund)

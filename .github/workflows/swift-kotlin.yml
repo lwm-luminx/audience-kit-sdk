@@ -115,7 +115,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and test the JVM library and the Android library
         run: ./gradlew build
@@ -226,7 +226,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 25
       - if: steps.version.outputs.publish == 'true'
         uses: gradle/actions/setup-gradle@v4
       - name: Publish to Maven Central

@@ -365,6 +365,19 @@ extension VenueManagementClient {
         return StaffScreenLook(theme: venue.screenTheme ?? .standard, layouts: venue.screenLayouts, styles: styles)
     }
 
+    /// Whether the venue has an unanswered (open) safety alert right now (including practice alerts), for screens
+    /// drawing the discreet lower-right corner highlight. Asked on its own so a server from before the field leaves
+    /// the display and theme working.
+    public func venueOpenSafetyAlert(venueID: String) async throws -> Bool {
+        struct Venue: Decodable, Sendable { let openSafetyAlert: Bool }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try await session.graphQL("""
+            query StaffVenueOpenSafetyAlert($id: ID!) { venues { venue(id: $id) { openSafetyAlert } } }
+            """, variables: ["id": .string(venueID)], as: Response.self)
+        return response.venues.venue?.openSafetyAlert ?? false
+    }
+
     /// The board styles of a screen group's ranking, for an editor showing a group.
     public func venueDisplayGroupStyles(venueID: String, groupID: String) async throws -> [StaffScreenLook.BoardStyle] {
         struct Group: Decodable, Sendable { let id: String; let ranking: [StaffScreenLook.BoardStyle] }

@@ -65410,6 +65410,13 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasTags &
   networkAdsSetting: NetworkAdsSetting! @endpoint(in: [STAFF])
 
   """
+  Whether this venue has an unanswered (open) safety alert right now (including
+  practice alerts): venue screens draw a discreet lower-right corner highlight
+  until staff pick it up. Its managers, screens and staff only.
+  """
+  openSafetyAlert: Boolean! @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*", "chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*"]) @endpoint(in: [STAFF])
+
+  """
   Its display order.
   """
   order: Int!
@@ -66625,6 +66632,13 @@ type VenueDisplay {
   Whether it shows only the venue's logo (its group's setting while it is in one).
   """
   off: Boolean!
+
+  """
+  Whether the venue has an unanswered (open) safety alert right now (including
+  practice alerts): screens draw a discreet lower-right corner highlight until
+  staff pick it up.
+  """
+  openSafetyAlert: Boolean!
 
   """
   What it shows, best first: its group's ranking while it is in one, so a screen

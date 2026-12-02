@@ -47,6 +47,8 @@ public struct VenueCastBoard {
     public var theme: StaffScreenTheme = .standard
     /// Which side of the board the chat sits on.
     public var chatSide: StaffChatSide = .right
+    /// Whether the venue has an unanswered (open) safety alert right now, for the discreet lower-right corner glow.
+    public var openSafetyAlert = false
     /// Whether the TV shows the room: only when the device may moderate it, and not once the room turns it away.
     public private(set) var chat: Bool
     private var messages: [VenueChatMessage] = []
@@ -108,6 +110,7 @@ public struct VenueCastBoard {
         if let join = venueShortLink(venue.id) { board["join"] = join }
         if let drawn = castTheme { board["theme"] = drawn }
         if chatSide == .left { board["chatSide"] = chatSide.rawValue }
+        if openSafetyAlert { board["openSafetyAlert"] = true }
         if let slogans, slogans.marqueeSlogans {
             var settings: [String: Any] = ["adult": slogans.adultVenue]
             if !slogans.hiddenSlogans.isEmpty { settings["hidden"] = slogans.hiddenSlogans }

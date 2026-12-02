@@ -75,6 +75,9 @@ private func texts(_ board: [String: Any]) -> [String] {
     #expect(theme?["logoCorner"] as? String == "BOTTOM_LEFT")
     #expect(theme?["overlay"] == nil)
     #expect(message["chatSide"] as? String == "LEFT")
+    #expect(message["openSafetyAlert"] == nil)
+    board.openSafetyAlert = true
+    #expect(board.message(venue: venue, events: [], at: now)["openSafetyAlert"] as? Bool == true)
 }
 
 @Test func sloganSlidesFollowTheVenuesTVSettings() {

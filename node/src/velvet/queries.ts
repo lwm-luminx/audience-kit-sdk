@@ -37,6 +37,12 @@ export const screenLook = `query VelvetTvScreenLook($id: ID!) { venues { venue(i
   displays { id ranking { type chatSide } }
 } } }`;
 
+/**
+ * Whether the venue has an unanswered (open) safety alert right now, asked on its own so a server from before the
+ * field leaves the display and theme working.
+ */
+export const openSafetyAlert = `query VelvetTvSafetyAlert($id: ID!) { venues { venue(id: $id) { openSafetyAlert } } }`;
+
 const displayFields = `id name kind off nowPlaying ranking { type slideshowId slideId seconds photos chatSize }`;
 
 /** This screen's display, made the first time with the default ranking. */

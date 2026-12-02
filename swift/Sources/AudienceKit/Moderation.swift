@@ -1,31 +1,7 @@
 import AudienceCore
 import Foundation
 
-/// What ``AudienceSession/reportContent(_:id:reason:block:)`` reports: the API's `ReportTarget`. Chat needs `message`
-/// (a message's frame id) and `person` (a member's user id, as chat gives it).
-public enum ReportTarget: String, Sendable, CaseIterable {
-    case message = "MESSAGE"
-    case person = "PERSON"
-    case photo = "PHOTO"
-    case ping = "PING"
-    /// A line in a Ping or Quickie chat (``PrivateChatMessage/id``); the line and the ones before it are kept with the
-    /// report, as the chat is deleted when it closes.
-    case privateMessage = "PRIVATE_MESSAGE"
-    case post = "POST"
-    case postComment = "POST_COMMENT"
-    case venue = "VENUE"
-}
-
-/// What happened to a report: whether it was filed, and whether the person behind it is now blocked.
-public struct ReportResult: Decodable, Sendable, Hashable {
-    public let reported: Bool
-    public let blocked: Bool
-
-    public init(reported: Bool = false, blocked: Bool = false) {
-        self.reported = reported
-        self.blocked = blocked
-    }
-}
+// ReportTarget, ReportResult and ReportCopy live in AudienceCore (Reporting.swift), so the staff apps share them.
 
 extension AudienceSession {
     /// Files a report with the audience's admins (App Store guideline 1.2, Google Play's user-generated content
@@ -62,24 +38,4 @@ extension AudienceSession {
         _ = try await graphQL("mutation UnblockUser($userId: ID!) { unblockUser(input: { userId: $userId }) { blockedUsers { id } } }",
                               variables: ["userId": .string(userID)], operationName: "UnblockUser", as: Response.self)
     }
-}
-
-/// The words around reporting and blocking, shared with Android so both apps say the same thing.
-public enum ReportCopy {
-    public static let reportMessage = "Report message"
-    public static let blockPerson = "Block"
-    public static let reportTitle = "Report this message?"
-    public static let reportDetail = "The audience's admins will look at it. You can block the sender too, so you "
-        + "stop seeing each other's messages."
-    public static let alsoBlock = "Also block the sender"
-    public static let blockTitle = "Block this person?"
-    public static let blockDetail = "You'll stop seeing each other's messages. You can unblock them later."
-    public static let reported = "Thanks. The admins will look at it."
-    public static let blocked = "Blocked."
-    /// The reason for an intimate image shared without the consent of the person in it. The API gives a report
-    /// with this reason a 48-hour deadline (the US Take It Down Act), so keep the wording.
-    public static let intimateImage = "Intimate image shared without consent"
-    public static let reasons = [
-        "Spam", "Harassment or hate", "Sexual content", intimateImage, "Scam or fraud", "Other",
-    ]
 }

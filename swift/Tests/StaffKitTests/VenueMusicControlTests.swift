@@ -93,7 +93,8 @@ private func musicClient(_ stub: Stub) -> VenueManagementClient {
         return .json(status: 200, body: #"{"data":{"venues":{"venue":{"music":{"nowPlaying":{"title":"Vogue","artist":null,"positionMs":1000,"playing":false,"reportedAt":"2026-11-24T20:00:00Z"}}}}}}"#)
     }
     let timing = try #require(try await musicClient(stub).venueTrackTiming(venueID: "v1"))
-    #expect(stub.requests.count == 2)
+    // The client tries millisecond timing, then duration/ISRC, then the legacy position-only fields.
+    #expect(stub.requests.count == 3)
     #expect(timing.durationMs == nil && timing.isrc == nil)
     #expect(timing.clock()?.playing == false)
 }

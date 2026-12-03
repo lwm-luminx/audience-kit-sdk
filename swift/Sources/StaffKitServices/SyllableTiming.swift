@@ -53,11 +53,18 @@ public struct SyllableLyrics: Sendable, Equatable {
     public var estimated: Bool
     /// Vocal pitch contour in continuous MIDI semitones at `rate` frames per second, when extracted by the aligner.
     public var pitch: SyllableTiming.Pitch?
+    /// Bassline pitch contour in continuous MIDI semitones at `rate` frames per second, from the Demucs bass stem.
+    public var bass: SyllableTiming.Pitch?
+    /// Tempo, beat grid, and meter extracted from the isolated drums stem.
+    public var rhythm: SyllableTiming.Rhythm?
 
-    public init(lines: [Line], estimated: Bool = false, pitch: SyllableTiming.Pitch? = nil) {
+    public init(lines: [Line], estimated: Bool = false, pitch: SyllableTiming.Pitch? = nil,
+                bass: SyllableTiming.Pitch? = nil, rhythm: SyllableTiming.Rhythm? = nil) {
         self.lines = lines.sorted { $0.start < $1.start }
         self.estimated = estimated
         self.pitch = pitch
+        self.bass = bass
+        self.rhythm = rhythm
     }
 
     /// The line being sung at `position`: the last that has started, or nil before the first.
@@ -102,7 +109,7 @@ public struct SyllableLyrics: Sendable, Equatable {
             }
             return Line(start: start, end: end, syllables: syllables, mismatch: line.mismatch, timed: line.timed)
         }
-        return SyllableLyrics(lines: placed, estimated: estimated, pitch: pitch)
+        return SyllableLyrics(lines: placed, estimated: estimated, pitch: pitch, bass: bass, rhythm: rhythm)
     }
 
     /// Syllable timing spread over line timing: each line's syllables (`Syllabifier`) share the time until the next
@@ -152,7 +159,7 @@ public struct SyllableLyrics: Sendable, Equatable {
             if !line.syllables.isEmpty { sungUntil = max(line.start, line.syllables.map(\.end).max() ?? line.end) }
         }
         if let duration, !lines.isEmpty { gap(until: duration) }
-        return SyllableLyrics(lines: out, estimated: estimated, pitch: pitch)
+        return SyllableLyrics(lines: out, estimated: estimated, pitch: pitch, bass: bass, rhythm: rhythm)
     }
 
     /// The lines as plain timed lyrics (each line at its start).
@@ -233,6 +240,19 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
         }
     }
 
+    /// Tempo, beat timestamps (seconds), and meter extracted from the isolated drums stem.
+    public struct Rhythm: Codable, Sendable, Equatable {
+        public var bpm: Double
+        public var beats: [Double]
+        public var beatsPerBar: Int
+
+        public init(bpm: Double, beats: [Double], beatsPerBar: Int) {
+            self.bpm = bpm
+            self.beats = beats
+            self.beatsPerBar = beatsPerBar
+        }
+    }
+
     public var format: String
     public var recording: MediaRecording
     /// The works the recording sings (one for a song; several with ranges for a medley). Empty: the recording is
@@ -245,12 +265,15 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
     public var createdAt: String?
     public var lines: [Line]
     public var pitch: Pitch?
+    public var bass: Pitch?
+    public var rhythm: Rhythm?
 
     public init(recording: MediaRecording, works: [RecordingWorkLink] = [], lyricVersion: String, model: String,
-                createdAt: String? = nil, lines: [Line], pitch: Pitch? = nil) {
+                createdAt: String? = nil, lines: [Line], pitch: Pitch? = nil, bass: Pitch? = nil,
+                rhythm: Rhythm? = nil) {
         self.format = Self.currentFormat; self.recording = recording; self.works = works
         self.lyricVersion = lyricVersion; self.model = model; self.createdAt = createdAt; self.lines = lines
-        self.pitch = pitch
+        self.pitch = pitch; self.bass = bass; self.rhythm = rhythm
     }
 
     /// The cache key: the recording's identity (`MediaRecording.key`) with the lyric and model versions.
@@ -292,7 +315,7 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
         }
         let timed = lines.filter { !$0.syllables.isEmpty }.count
         guard worded > 0, worded * 2 >= timed else { return nil }
-        return SyllableLyrics(lines: placed, pitch: pitch)
+        return SyllableLyrics(lines: placed, pitch: pitch, bass: bass, rhythm: rhythm)
     }
 
     public func joined(with lyrics: SyncedLyrics) -> SyllableLyrics? { joined(with: lyrics.lines.map(\.text)) }

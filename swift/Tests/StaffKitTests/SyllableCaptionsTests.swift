@@ -181,3 +181,20 @@ import Testing
     let tight = try #require(SyncedLyrics.lrc("[00:02.00]One\n[00:05.00]Two\n[00:07.00]\n[00:30.00]Three"))
     #expect(SyllableLyrics.estimated(from: tight).withBreaks().lines.map(\.syllables.isEmpty) == [false, false, true, false])
 }
+
+@Test func pitchBassAndRhythmSurviveCaptionTransformations() throws {
+    let pitch = SyllableTiming.Pitch(rate: 2, frames: [60, nil, 64])
+    let bass = SyllableTiming.Pitch(rate: 2, frames: [36, 38, nil])
+    let rhythm = SyllableTiming.Rhythm(bpm: 120, beats: [0, 0.5, 1], beatsPerBar: 4)
+    let captions = SyllableLyrics(lines: [
+        .init(start: 10, end: 12, syllables: [.init(text: "Hello", start: 10, end: 12)])
+    ], pitch: pitch, bass: bass, rhythm: rhythm)
+    let lyrics = SyncedLyrics(lines: [.init(time: 10, text: "Hello"), .init(time: 15, text: "")])
+    for transformed in [captions.withBreaks(), captions.anchored(to: lyrics)] {
+        #expect(transformed.pitch == pitch)
+        #expect(transformed.bass == bass)
+        #expect(transformed.rhythm == rhythm)
+    }
+    let data = try JSONEncoder().encode(rhythm)
+    #expect(try JSONDecoder().decode(SyllableTiming.Rhythm.self, from: data) == rhythm)
+}

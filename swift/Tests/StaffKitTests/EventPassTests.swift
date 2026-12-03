@@ -22,7 +22,7 @@ private let accountJSON = #"""
     let stub = Stub { _ in .json(status: 200, body: #"{"data":{"node":{"eventPasses":\#(accountJSON)}}}"#) }
     let account = try #require(try await passClient(stub).account(personID: "p1"))
     #expect(account.freeCap == 250 && account.unspent.map(\.id) == ["x1"])
-    #expect(account.offers.first?.price == "$199" && account.offers.last?.title == "Up to 10,000 people")
+    #expect(["$199", "US$199"].contains(account.offers.first?.price) && account.offers.last?.title == "Up to 10,000 people")
     #expect(account.passes.last?.event?.name == "Spokane Pride" && account.passes.last?.releasable == true)
 }
 

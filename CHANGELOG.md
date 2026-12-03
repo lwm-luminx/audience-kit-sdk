@@ -5,6 +5,8 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift + Kotlin: `StaffSafetyAlert.backupTitle` formats backup kinds with `formatted(.list(type: .and))` so
+  `StaffKitServices` builds on Linux again, and `AudienceKitSDK.VERSION` matches `VERSION` (0.128.0).
 - Swift: report and block from the staff apps (App Store guideline 1.2, Velvet iOS rejection 2026-12-01) (0.127.0).
   `AudienceManagementSession.reportContent(_:id:reason:block:)`, `blockUser(_:)` and `unblockUser(_:)` call the
   staff endpoint's `reportContent`/`blockUser`/`unblockUser` (a signed-in person, not a venue device).

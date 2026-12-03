@@ -53,7 +53,7 @@ extension StaffSafetyAlert {
     public var backupTitle: String? {
         let titles = (backupKinds ?? []).compactMap { kind in SafetyBackupKind(rawValue: kind)?.title }
         guard !titles.isEmpty else { return nil }
-        return ListFormatter.localizedString(byJoining: titles)
+        return titles.formatted(.list(type: .and))
     }
 
     /// The zone's name, or "No area given": what the festival board groups alerts by.

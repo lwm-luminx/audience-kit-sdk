@@ -227,3 +227,80 @@ private func verified(_ text: String, keyID: String) throws -> Bool {
     let holdings = try JSONDecoder().decode(LoyaltyHoldings.self, from: old)
     #expect(holdings.stamps == ["a"] && holdings.card == nil && holdings.tips.isEmpty)
 }
+
+@Test func loyaltyCardsRefusalsAndInvalidCodesCleanUpPendingRequests() async throws {
+    let refusedStub = Stub { request in
+        if request.path.contains("/graphql") {
+            return .json(status: 200, body: #"{"errors":[{"message":"Already counted today"}]}"#)
+        }
+        return .json(status: 422, body: #"{"error":"spent","message":"Already used"}"#)
+    }
+    let store = InMemoryLoyaltyTokenStore()
+    let w = wallet(refusedStub, store: store)
+    let cardProg = cardProgram(period: 1)
+
+    await #expect(throws: LoyaltyError.notAStampCode) {
+        try await w.claimDiscountCard(code: "not-a-code", program: cardProg)
+    }
+    #expect(try await w.finishGift(tipsProgram()) == 0)
+    #expect(try await w.giveTips([], to: "person", at: "venue", program: tipsProgram()) == 0)
+
+    // A program without activityDays throws noKey before touching the network.
+    let noActivityProg = LoyaltyProgram(id: programID, name: "Plain", stampsRequired: 2, reward: "Drink", keys: [])
+    let audienceID = "00000000-0000-4000-8000-000000000082"
+    let endpoint = URL(string: GraphQLEndpoint.consumer.path(audienceID: audienceID), relativeTo: refusedStub.baseURL)!.absoluteURL
+    let session = AudienceKitClient(
+        configuration: AudienceKitConfiguration(baseURL: refusedStub.baseURL, audienceID: audienceID),
+        credentialStore: InMemoryCredentialStore(credential: Credential(token: "t", userId: "u", audienceId: audienceID, role: "member", endpoint: endpoint)),
+        session: refusedStub.session
+    )
+    await #expect(throws: LoyaltyError.noKey) {
+        try await w.collectActivity(program: noActivityProg, session: session)
+    }
+    await #expect(throws: LoyaltyError.noKey) {
+        try await w.tradeActivity(program: noActivityProg)
+    }
+
+    // Pre-seeded pending requests drop cleanly on server refusal (no RSA blinding needed).
+    let dummyBlank = LoyaltyBlank(keyID: periodOne, nonce: Data(repeating: 1, count: 32),
+                                  blinded: Data(repeating: 2, count: 32), inverse: Data(repeating: 3, count: 32))
+    var cardHoldings = LoyaltyHoldings()
+    cardHoldings.card = "old-card"
+    cardHoldings.pendingCard = LoyaltyPendingBatch(card: dummyBlank, blanks: [dummyBlank], spend: ["old-card"], code: nil)
+    store.save(cardHoldings, programID: programID)
+    await #expect(throws: LoyaltyRefusal.self) {
+        try await w.renewDiscountCard(program: cardProgram(period: 2))
+    }
+    #expect(store.holdings(programID: programID).pendingCard == nil)
+    #expect(store.holdings(programID: programID).card == nil)
+
+    var activityHoldings = LoyaltyHoldings()
+    activityHoldings.activity = ["act-1", "act-2"]
+    activityHoldings.pendingActivity = LoyaltyPendingBatch(blanks: [dummyBlank], code: LoyaltyWallet.day(Date()))
+    activityHoldings.pendingActivityStamp = LoyaltyPendingBatch(blanks: [dummyBlank], spend: ["act-1", "act-2"])
+    store.save(activityHoldings, programID: programID)
+    await #expect(throws: AudienceKitError.self) {
+        try await w.collectActivity(program: punchCard(), session: session)
+    }
+    #expect(store.holdings(programID: programID).pendingActivity == nil)
+    await #expect(throws: LoyaltyRefusal.self) {
+        try await w.tradeActivity(program: punchCard())
+    }
+    #expect(store.holdings(programID: programID).pendingActivityStamp == nil)
+    #expect(store.holdings(programID: programID).activity.isEmpty)
+
+    var tipHoldings = LoyaltyHoldings()
+    tipHoldings.tips = ["tip-1"]
+    tipHoldings.pendingTips = LoyaltyPendingBatch(blanks: [dummyBlank], code: "AKG1.\(programID).s3cret.1x100")
+    tipHoldings.pendingGift = LoyaltyPendingGift(tokens: ["tip-1"], venueID: "v1", personID: "p1")
+    store.save(tipHoldings, programID: programID)
+    await #expect(throws: LoyaltyRefusal.self) {
+        try await w.collectTips(code: "AKG1.\(programID).s3cret.1x100", program: tipsProgram())
+    }
+    #expect(store.holdings(programID: programID).pendingTips == nil)
+    await #expect(throws: LoyaltyRefusal.self) {
+        try await w.finishGift(tipsProgram())
+    }
+    #expect(store.holdings(programID: programID).pendingGift == nil)
+    #expect(store.holdings(programID: programID).tips.isEmpty)
+}

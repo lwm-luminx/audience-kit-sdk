@@ -25,11 +25,14 @@ plugins {
     alias(libs.plugins.maven.publish) apply false
 }
 
-// Line coverage of the core and the JVM library together (Kover): `./gradlew koverVerify` fails under the floor, and
-// `koverXmlReport`/`koverHtmlReport` show where. The Android extras module needs a device for most of what it does.
+// Line coverage across the core, JVM and Android libraries (Kover): `./gradlew koverVerify` fails under the floor, and
+// `koverXmlReport`/`koverHtmlReport` show where.
 dependencies {
     kover(project(":audiencekit-core"))
     kover(project(":audiencekit"))
+    if (findProject(":audiencekit-android") != null) {
+        kover(project(":audiencekit-android"))
+    }
 }
 
 kover {

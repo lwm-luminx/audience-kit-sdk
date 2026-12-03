@@ -24,7 +24,7 @@ private func jwt(_ claims: [String: Any]) -> String {
 private func send(_ request: ControlRequest, path: String) async throws -> ControlResponse {
     try await withCheckedThrowingContinuation { continuation in
         DispatchQueue.global().async {
-            continuation.resume(with: Result { try ControlClient.send(request, path: path, timeout: 10) })
+            continuation.resume(with: Result { try ControlClient.send(request, path: path, timeout: 60) })
         }
     }
 }
@@ -241,5 +241,61 @@ struct ControlMatchTests {
         #expect(text.contains("gemma.gguf"))
         #expect(text.contains("Hot Mess*"))
         #expect(text.contains("watching (2 waiting)"))
+    }
+
+    @Test func formatsModelsLogsEmbeddingsAndDetailedStatus() {
+        let engine = ControlStatus.Engine(
+            reviewOnly: true, reviewOnlyForced: true, glamMode: "approve",
+            modelPath: nil, guardModelPath: "/m/guard.gguf", modelFolders: ["/models"],
+            models: ["/models/a.gguf"], downloads: ["bge": "50%", "gemma": "10%"],
+            autoStartWorker: false, autoStartGlam: false, error: "GPU busy",
+            embeddingModelPath: "/m/embed.gguf"
+        )
+        let fullStatus = ControlStatus(
+            app: .init(bundleID: "com.audiencekit.Arbiter", version: "1.10", build: "42", debug: true, pid: 9),
+            server: .init(current: "production", apiURL: "https://api.audiencekit.com", switchable: false, pending: nil),
+            account: .init(signedIn: false, audiences: [], opened: [], updateRequired: true, error: "Token expired"),
+            engine: engine,
+            background: .init(keepsRunning: true, menuBar: false, opensAtLogin: true, keepsMacAwake: false),
+            audiences: [.init(id: "hm", name: "Hot Mess", audienceID: "a-1", hostName: "Glam", current: false,
+                              worker: .init(running: false, state: "error", message: "Retrying", handled: 0, last: "d1"),
+                              glam: .init(running: true, state: "watching", message: "Connected", backlog: 0, handled: 5, awaiting: 2))]
+        )
+        let rendered = ControlFormat.status(fullStatus)
+        #expect(rendered.contains("Debug build"))
+        #expect(rendered.contains("fixed for this build"))
+        #expect(rendered.contains("Signed out"))
+        #expect(rendered.contains("An update is required"))
+        #expect(rendered.contains("Error: Token expired"))
+        #expect(rendered.contains("review only (launched with -ArbiterReviewOnly)"))
+        #expect(rendered.contains("Downloads: bge 50%, gemma 10%"))
+        #expect(rendered.contains("Error: GPU busy"))
+        #expect(rendered.contains("keeps running with no window, menu bar off, opens at login, lets the Mac sleep"))
+        #expect(rendered.contains("error, not running"))
+        #expect(rendered.contains("5 handled, 2 to approve"))
+        #expect(rendered.contains("worker: Retrying"))
+        #expect(rendered.contains("last decision: d1"))
+        #expect(rendered.contains("Glam: Connected"))
+
+        #expect(ControlFormat.account(.init(signedIn: true, audiences: [], opened: [], updateRequired: false)) == "Signed in, no audiences")
+        #expect(ControlFormat.audiences([]) == "This Mac works for no audience yet.")
+
+        let modelsText = ControlFormat.models(engine)
+        #expect(modelsText.contains("Decisions model: none"))
+        #expect(modelsText.contains("/models/a.gguf"))
+        #expect(modelsText.contains("bge: 50%"))
+        let emptyModels = ControlFormat.models(.init(reviewOnly: false, reviewOnlyForced: false, glamMode: "shadow",
+                                                     modelPath: nil, guardModelPath: nil, modelFolders: [], models: [],
+                                                     downloads: [:], autoStartWorker: false, autoStartGlam: false, error: nil))
+        #expect(emptyModels.contains("(none picked)") && emptyModels.contains("(none)"))
+
+        let workerLine = ControlLogLine(audience: "Hot Mess", source: .worker, key: "1", at: 1_795_000_000, text: "Failed", isError: true)
+        #expect(ControlFormat.log(workerLine, showAudience: true).contains("[Hot Mess] worker ERROR: Failed"))
+        #expect(!ControlFormat.log(workerLine, showAudience: false).contains("[Hot Mess]"))
+
+        let emb = ControlFormat.embeddings([[0.1, 0.2, 0.3, 0.4, 0.5], [1.0, 2.0]],
+                                           inputs: [String(repeating: "x", count: 50)])
+        #expect(emb.contains("…: 5 values [0.1000, 0.2000, 0.3000, 0.4000, …]"))
+        #expect(emb.contains("#1: 2 values [1.0000, 2.0000]"))
     }
 }

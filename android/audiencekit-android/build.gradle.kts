@@ -2,6 +2,7 @@
 plugins {
     id("com.android.library") // on the root build classpath; see ../../build.gradle.kts
     alias(libs.plugins.maven.publish)
+    alias(libs.plugins.kover)
 }
 
 android {
@@ -10,6 +11,10 @@ android {
 
     defaultConfig {
         minSdk = 26
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     compileOptions {
@@ -28,6 +33,21 @@ dependencies {
     // Play Integrity brings androidx.fragment 1.1.0 (through Play services), which Play Console flags as outdated.
     // A current Fragment wins dependency resolution in every app that uses this library.
     implementation(libs.androidx.fragment)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.kotlinx.coroutines.test)
+}
+
+kover {
+    reports {
+        verify {
+            rule("Android SDK line coverage") {
+                minBound(85)
+            }
+        }
+    }
 }
 
 mavenPublishing {

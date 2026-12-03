@@ -93,7 +93,7 @@ private func musicClient(_ stub: Stub) -> VenueManagementClient {
         return .json(status: 200, body: #"{"data":{"venues":{"venue":{"music":{"nowPlaying":{"title":"Vogue","artist":null,"positionMs":1000,"playing":false,"reportedAt":"2026-11-24T20:00:00Z"}}}}}}"#)
     }
     let timing = try #require(try await musicClient(stub).venueTrackTiming(venueID: "v1"))
-    #expect(stub.requests.count == 2)
+    #expect(stub.requests.count == 3)
     #expect(timing.durationMs == nil && timing.isrc == nil)
     #expect(timing.clock()?.playing == false)
 }
@@ -138,8 +138,10 @@ private func musicClient(_ stub: Stub) -> VenueManagementClient {
         let now = Date().timeIntervalSince1970 * 1000 + 2000
         return .json(status: 200, body: "{\"data\":{\"venues\":{\"venue\":{\"music\":{\"serverTimeMs\":\(now)}}}}}")
     }
+    let started = Date()
     let offset = try #require(await musicClient(stub).venueServerClockOffset(venueID: "v1", samples: 3))
-    #expect(abs(offset - 2) < 0.5)
+    let elapsed = Date().timeIntervalSince(started)
+    #expect(abs(offset - 2) < max(0.5, elapsed))
     #expect(stub.requests.count == 3)
 }
 

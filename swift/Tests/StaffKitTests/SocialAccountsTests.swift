@@ -139,7 +139,9 @@ private func socialAccounts(_ stub: Stub) -> SocialAccountsClient {
     let stub = Stub { _ in .json(status: 200, body: #"{"data":{"startSocialMastodon":{"authorizeUrl":"https://mastodon.social/oauth/authorize?client_id=x"}}}"#) }
     let url = try await socialAccounts(stub).mastodonAuthorizationURL(.person(id: "p1"), instance: "mastodon.social", app: "com.audiencekit.Backstage")
     #expect(url.host == "mastodon.social")
-    let input = try #require((try #require(stub.requests.last).jsonBody()["variables"] as? [String: Any])?["input"] as? [String: Any])
+    let request = try #require(stub.requests.last)
+    let body = try request.jsonBody()
+    let input = try #require((body["variables"] as? [String: Any])?["input"] as? [String: Any])
     #expect(input["instance"] as? String == "mastodon.social")
     #expect(input["platform"] as? String == "ios")
     #expect(input["app"] as? String == "com.audiencekit.Backstage")

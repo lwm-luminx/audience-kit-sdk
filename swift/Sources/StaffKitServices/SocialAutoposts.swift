@@ -74,12 +74,42 @@ public struct SocialAutopostsClient: Sendable {
                                plan: response.people.person?.socialAutopostPlan)
     }
 
+    /// A venue's own automatic posting (Velvet): the same plan of my_gig (the venue's next night) and my_post (its
+    /// latest public post as the venue) slots, planned by the venue's managers.
+    public func autoposts(venueID: String) async throws -> PersonAutoposts {
+        struct Venue: Decodable, Sendable { let socialPostingEntitled: Bool; let socialAutopostPlan: AutopostPlan? }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try await session.graphQL("""
+            query StaffVenueAutoposts($id: ID!) {
+              venues { venue(id: $id) { socialPostingEntitled socialAutopostPlan { \(Self.planFields) } } }
+            }
+            """, variables: ["id": .string(venueID)], as: Response.self)
+        return PersonAutoposts(entitled: response.venues.venue?.socialPostingEntitled ?? false,
+                               plan: response.venues.venue?.socialAutopostPlan)
+    }
+
+    /// The plan of whichever listing `owner` names.
+    public func autoposts(of owner: SocialAccountsClient.Owner) async throws -> PersonAutoposts {
+        switch owner {
+        case .person(let id): try await autoposts(personID: id)
+        case .venue(let id): try await autoposts(venueID: id)
+        }
+    }
+
     /// Sets up or changes the person's plan. Arguments left nil keep their value.
     public func save(personID: String, accountIDs: [String]? = nil, slots: [AutopostSlot]? = nil,
                      autoKinds: [String]? = nil, paused: Bool? = nil, timeZone: String? = nil) async throws -> AutopostPlan {
+        try await save(ownerID: personID, accountIDs: accountIDs, slots: slots, autoKinds: autoKinds, paused: paused,
+                       timeZone: timeZone)
+    }
+
+    /// Sets up or changes a person's or venue's plan (`ownerID` is either). Arguments left nil keep their value.
+    public func save(ownerID: String, accountIDs: [String]? = nil, slots: [AutopostSlot]? = nil,
+                     autoKinds: [String]? = nil, paused: Bool? = nil, timeZone: String? = nil) async throws -> AutopostPlan {
         struct Payload: Decodable, Sendable { let plan: AutopostPlan }
         struct Response: Decodable, Sendable { let saveSocialAutopostPlan: Payload? }
-        var input: [String: GraphQLValue] = ["ownerId": .string(personID)]
+        var input: [String: GraphQLValue] = ["ownerId": .string(ownerID)]
         if let accountIDs { input["accountIds"] = .array(accountIDs.map { .string($0) }) }
         if let slots {
             input["slots"] = .array(slots.map { .object(["wday": .int($0.wday), "hour": .int($0.hour), "kind": .string($0.kind)]) })
@@ -122,10 +152,15 @@ public struct SocialAutopostsClient: Sendable {
 
     /// Approves a draft, optionally with new words: it goes out at its time.
     public func approve(_ post: AutopostQueuedPost, personID: String, body: String? = nil) async throws {
+        try await approve(post, ownerID: personID, body: body)
+    }
+
+    /// Approves a draft of a person's or venue's plan (`ownerID` is either).
+    public func approve(_ post: AutopostQueuedPost, ownerID: String, body: String? = nil) async throws {
         struct Payload: Decodable, Sendable { let post: Post }
         struct Post: Decodable, Sendable { let id: String }
         struct Response: Decodable, Sendable { let approveSocialPost: Payload? }
-        var input: [String: GraphQLValue] = ["ownerId": .string(personID), "id": .string(post.id)]
+        var input: [String: GraphQLValue] = ["ownerId": .string(ownerID), "id": .string(post.id)]
         if let body, !body.isEmpty { input["body"] = .string(body) }
         _ = try await session.graphQL("""
             mutation StaffApproveSocialPost($input: SocialPostApproveInput!) { approveSocialPost(input: $input) { post { id } } }
@@ -134,9 +169,14 @@ public struct SocialAutopostsClient: Sendable {
 
     /// Skips a queued post: it never goes out.
     public func skip(_ post: AutopostQueuedPost, personID: String) async throws {
+        try await skip(post, ownerID: personID)
+    }
+
+    /// Skips a queued post of a person's or venue's plan (`ownerID` is either).
+    public func skip(_ post: AutopostQueuedPost, ownerID: String) async throws {
         struct Response: Decodable, Sendable { let cancelSocialPost: GraphQLValue? }
         _ = try await session.graphQL("""
             mutation StaffCancelSocialPost($input: SocialPostCancelInput!) { cancelSocialPost(input: $input) { post { id } } }
-            """, variables: ["input": .object(["ownerId": .string(personID), "id": .string(post.id)])], as: Response.self)
+            """, variables: ["input": .object(["ownerId": .string(ownerID), "id": .string(post.id)])], as: Response.self)
     }
 }

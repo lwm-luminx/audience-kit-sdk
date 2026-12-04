@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: AI-generated banners for venue and event pages (0.129.0; audience_kit_api #1266, doc/BANNERS.md).
+  `VenueManagementClient.generateVenueBanner(venueID:hint:)`, `venueBanners(venueID:)`, `applyVenueBanner(artID:)`
+  for Velvet; `TalentManagementClient.generateEventBanner(eventID:hint:)`, `eventBanners(eventID:)`,
+  `applyEventBanner(artID:)` for Backstage. `SharePack.Art.banner` marks kind BANNER, which the poster studio's
+  `backgrounds`, `art`, `pending` and `tipBannerUrl` now leave out. `graphql/staff_schema.graphql` updated. Not
+  compiled here: Swift needs a Mac.
 - Swift: deduplicate StaffKitServices GraphQL fragments and safety alert mutations (0.128.0). `ZoneLineups` and
   `VenueNights` share `VelvetLineupSlot`, `VelvetLineupTask` and `VelvetAppearance` GraphQL fragments across lineup
   queries and mutations; `SafetyAlerts` and `SafetyResponders` share `StaffSafetyAlertMutations` for alert mutations.

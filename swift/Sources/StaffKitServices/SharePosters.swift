@@ -17,6 +17,10 @@ public struct SharePack: Sendable {
         /// Why a background couldn't be made (status FAILED).
         public let error: String?
         public var commissioned: Bool { kind == "COMMISSIONED" }
+        /// A generated banner for a venue's or event's page (audience_kit_api doc/BANNERS.md), never poster art.
+        public var banner: Bool { kind == "BANNER" }
+        /// A generated poster background (not an artist's poster, not a page banner).
+        var posterBackground: Bool { !commissioned && !banner }
         public var isReady: Bool { status == "READY" && url != nil }
         public var isGenerating: Bool { status == "GENERATING" }
 
@@ -160,15 +164,16 @@ public struct SharePack: Sendable {
     }
 
     /// The same poster with its art read again (``TalentManagementClient/posterArt(subjectType:id:)``).
-    public func with(art all: [Art]) -> SharePack {
-        SharePack(link: link, title: title, when: when, place: place, performers: performers,
+    public func with(art fetched: [Art]) -> SharePack {
+        let all = fetched.filter { !$0.banner }
+        return SharePack(link: link, title: title, when: when, place: place, performers: performers,
                   art: all.filter(\.isReady), bannerUrl: bannerUrl, subjectType: subjectType, subjectID: subjectID,
                   venuePhotos: venuePhotos, pending: all.filter(\.isGenerating), tips: tips, photoUrl: photoUrl,
                   homeVenueName: homeVenueName)
     }
 
     /// The generated backgrounds, newest first.
-    public var backgrounds: [Art] { art.filter { !$0.commissioned && $0.url != nil } }
+    public var backgrounds: [Art] { art.filter { $0.posterBackground && $0.url != nil } }
 
     /// "with Anya · Darcy", or "" with nobody billed: a troupe's name once for all of its members.
     public var billing: String {
@@ -194,7 +199,7 @@ public struct SharePack: Sendable {
 
     /// The newest background for a poster of `orientation` (PORTRAIT, LANDSCAPE or SQUARE), else any background.
     public func background(for orientation: String) -> Art? {
-        let backgrounds = art.filter { !$0.commissioned && $0.url != nil }
+        let backgrounds = art.filter { $0.posterBackground && $0.url != nil }
         return backgrounds.first { $0.orientation == orientation } ?? backgrounds.first
     }
 
@@ -280,7 +285,7 @@ extension TalentManagementClient {
                          when: Self.posterDate(event.startAt, zone: zone), place: event.venue?.name ?? "",
                          performers: SharePack.standingAsMembers(event.people?.lineup.nodes ?? []), art: Self.ready(event.posterArt), bannerUrl: event.bannerUrl,
                          subjectType: "EVENT", subjectID: id, venuePhotos: event.photos,
-                         pending: event.posterArt.filter(\.isGenerating))
+                         pending: event.posterArt.filter { $0.isGenerating && !$0.banner })
     }
 
     public func personShare(id: String) async throws -> SharePack? {
@@ -329,7 +334,8 @@ extension TalentManagementClient {
                          tips: tipping?.tips ?? [], photoUrl: tipping?.photo, homeVenueName: home?.name)
     }
 
-    private static func ready(_ art: [SharePack.Art]) -> [SharePack.Art] { art.filter { $0.status == "READY" } }
+    /// The READY poster art, without page banners (generateBanner), which posters never use.
+    private static func ready(_ art: [SharePack.Art]) -> [SharePack.Art] { art.filter { $0.status == "READY" && !$0.banner } }
 
     // MARK: Poster studio
 

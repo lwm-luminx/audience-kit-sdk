@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: a venue's own automatic posting for Velvet (0.131.0). `SocialAutopostsClient.autoposts(venueID:)` and
+  `autoposts(of:)` (the API's `Venue.socialAutopostPlan` / `socialPostingEntitled`, API #1271), plus `save(ownerID:)`,
+  `approve(_:ownerID:)` and `skip(_:ownerID:)` for a person or a venue; the `personID:` versions call them. Not
+  compiled here: Swift needs a Mac.
 - Swift: the rest of the screen and song-asset calls Velvet Display on staff-kit next was already using (0.130.1),
   which the 0.130.0 recovery missed. `VenueManagementClient.discoveredScreens(venueID:)`,
   `addDiscoveredScreen(id:)` and `linkScreens(displayIDs:)` (the API's `Venue.discoveredScreens`,

@@ -9,22 +9,8 @@ import FoundationNetworking
 
 private let vectorKey = try! BlindRSA.PublicKey(base64: LoyaltyVectors.publicKey)
 
-private func bigHex(_ text: String) -> BigUInt {
-    var bytes: [UInt8] = []
-    var digits = Array(text)
-    if digits.count % 2 == 1 { digits.insert("0", at: 0) }
-    for index in stride(from: 0, to: digits.count, by: 2) {
-        bytes.append(UInt8(String(digits[index ... index + 1]), radix: 16)!)
-    }
-    return BigUInt(Data(bytes))
-}
-
 /// The server's half, for tests: signs a blinded value with the vectors' private key.
-private func serverSign(_ blinded: String) -> String {
-    BigUInt(Data(base64Encoded: blinded) ?? Data())
-        .power(bigHex(LoyaltyVectors.privateExponentHex), mod: vectorKey.modulus).bytes(count: 256)!
-        .base64EncodedString()
-}
+private func serverSign(_ blinded: String) -> String { LoyaltyTestServer.sign(base64: blinded) }
 
 private let programID = "3b8f4c1e-7a2d-4f60-9c15-0d2e6a7b8c9d"
 private let weekOne = "11111111-1111-4111-8111-111111111111"

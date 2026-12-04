@@ -11,22 +11,10 @@ private func data(_ base64: String) -> Data { Data(base64Encoded: base64)! }
 
 private func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
 
-private func bigHex(_ text: String) -> BigUInt {
-    var bytes: [UInt8] = []
-    var digits = Array(text)
-    if digits.count % 2 == 1 { digits.insert("0", at: 0) }
-    for index in stride(from: 0, to: digits.count, by: 2) {
-        bytes.append(UInt8(String(digits[index ... index + 1]), radix: 16)!)
-    }
-    return BigUInt(Data(bytes))
-}
-
 private let vectorKey = try! BlindRSA.PublicKey(base64: LoyaltyVectors.publicKey)
 
 /// The server's half, for tests: signs a blinded value with the vectors' private key.
-private func serverSign(_ blinded: Data) -> Data {
-    BigUInt(blinded).power(bigHex(LoyaltyVectors.privateExponentHex), mod: vectorKey.modulus).bytes(count: 256)!
-}
+private func serverSign(_ blinded: Data) -> Data { LoyaltyTestServer.sign(blinded) }
 
 private let programID = "3b8f4c1e-7a2d-4f60-9c15-0d2e6a7b8c9d"
 private let rewardKeyID = "7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d4e5"

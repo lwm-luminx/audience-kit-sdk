@@ -5,10 +5,17 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
-- Swift: a venue's own automatic posting for Velvet (0.131.0). `SocialAutopostsClient.autoposts(venueID:)` and
+- Swift: a venue's own automatic posting for Velvet (0.132.0). `SocialAutopostsClient.autoposts(venueID:)` and
   `autoposts(of:)` (the API's `Venue.socialAutopostPlan` / `socialPostingEntitled`, API #1271), plus `save(ownerID:)`,
   `approve(_:ownerID:)` and `skip(_:ownerID:)` for a person or a venue; the `personID:` versions call them. Not
   compiled here: Swift needs a Mac.
+- Swift tests: the loyalty tests' fake server signs with Security's raw RSA on Apple platforms (CRT elsewhere)
+  instead of the full private exponent, which took 46-90 s per signature in a debug build. The loyalty card tests
+  timed out on their own, and in a parallel run they held up the shared stub until about 50 other tests timed out.
+- Swift (0.131.0): social linking on the Mac, for Velvet's Social tab. `InstagramSignIn` and `MastodonSignIn` now
+  build for macOS too (AppKit presentation anchor), and the Mac `FacebookSignIn` takes a `configurationID` and has
+  `forLinkingPages(platform:)`, as on iOS. Linking on the Mac (Facebook's publishing dialog, Instagram with `publish`)
+  isn't ephemeral, so it reuses the browser's sign-in to the venue's accounts; signing in to AudienceKit still is.
 - Swift: the rest of the screen and song-asset calls Velvet Display on staff-kit next was already using (0.130.1),
   which the 0.130.0 recovery missed. `VenueManagementClient.discoveredScreens(venueID:)`,
   `addDiscoveredScreen(id:)` and `linkScreens(displayIDs:)` (the API's `Venue.discoveredScreens`,

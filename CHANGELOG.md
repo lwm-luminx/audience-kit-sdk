@@ -5,6 +5,9 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift tests: the loyalty tests' fake server signs with Security's raw RSA on Apple platforms (CRT elsewhere)
+  instead of the full private exponent, which took 46-90 s per signature in a debug build. The loyalty card tests
+  timed out on their own, and in a parallel run they held up the shared stub until about 50 other tests timed out.
 - Swift: the rest of the screen and song-asset calls Velvet Display on staff-kit next was already using (0.130.1),
   which the 0.130.0 recovery missed. `VenueManagementClient.discoveredScreens(venueID:)`,
   `addDiscoveredScreen(id:)` and `linkScreens(displayIDs:)` (the API's `Venue.discoveredScreens`,

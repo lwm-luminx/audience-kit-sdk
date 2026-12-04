@@ -26,7 +26,8 @@ enum LoyaltyTestServer {
     }
 
     #if canImport(Security)
-    private static let privateKey: SecKey? = {
+    // SecKey isn't Sendable; the key is created once and only read, and Security's key objects are thread-safe.
+    nonisolated(unsafe) private static let privateKey: SecKey? = {
         guard let data = Data(base64Encoded: LoyaltyVectors.privateKeyPKCS1) else { return nil }
         let attributes: [CFString: Any] = [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate,
                                            kSecAttrKeySizeInBits: size * 8]

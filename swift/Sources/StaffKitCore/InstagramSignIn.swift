@@ -128,9 +128,13 @@ public struct InstagramOAuth: Sendable {
     #endif
 }
 
-#if canImport(UIKit) && canImport(AuthenticationServices) && !os(tvOS)
+#if canImport(AuthenticationServices) && (os(iOS) || os(macOS))
 import AuthenticationServices
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// Continue with Instagram for Backstage and Velvet: runs ``InstagramOAuth`` in a web authentication session and
 /// returns what ``AudienceManagementSession/signIn(instagramTicket:verifier:device:)`` needs. The session catches the
@@ -178,7 +182,13 @@ public final class InstagramSignIn: NSObject, ASWebAuthenticationPresentationCon
                 }
             }
             session.presentationContextProvider = self
+            #if os(macOS)
+            // Linking from a Mac (Velvet) reuses the browser's Instagram sign-in: a venue's computer is often
+            // signed in to its accounts already. Signing in to AudienceKit stays ephemeral.
+            session.prefersEphemeralWebBrowserSession = !publish
+            #else
             session.prefersEphemeralWebBrowserSession = true
+            #endif
             self.session = session
             if !session.start() {
                 self.session = nil
@@ -188,8 +198,12 @@ public final class InstagramSignIn: NSObject, ASWebAuthenticationPresentationCon
     }
 
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        #if canImport(UIKit)
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+        #else
+        NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first ?? ASPresentationAnchor()
+        #endif
     }
 }
 #endif

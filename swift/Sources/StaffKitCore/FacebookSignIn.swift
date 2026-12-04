@@ -24,7 +24,7 @@ public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationCont
     public let platform: ManagementPlatform
     /// This app's own URL scheme, e.g. audiencekit-backstage.
     public let ownScheme: String?
-    private var session: ASWebAuthenticationSession?
+    private let web = WebAuthenticationRun()
     private var appSwitch: CheckedContinuation<URL?, Never>?
     private var activeObserver: NSObjectProtocol?
 
@@ -126,33 +126,14 @@ public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationCont
     }
 
     private func signInOnTheWeb(flow: FacebookOAuth) async throws -> Credential {
-        try await withCheckedThrowingContinuation { continuation in
-            // A session that fails to start can still call its completion, so only the first outcome counts.
-            var finished = false
-            let finish: @MainActor (Result<Credential, Error>) -> Void = { result in
-                guard !finished else { return }
-                finished = true
-                continuation.resume(with: result)
-            }
-            let session = ASWebAuthenticationSession(url: flow.authorizationURL,
-                                                     callbackURLScheme: "fb\(platform.facebookAppID)") { [weak self] callback, error in
-                Task { @MainActor in
-                    self?.session = nil
-                    if let error { finish(.failure(error)); return }
-                    finish(Result {
-                        guard let callback else { throw FacebookOAuth.OAuthError.invalidCallback }
-                        return Credential(code: try flow.code(from: callback), redirectURI: flow.redirectURI)
-                    })
-                }
-            }
-            session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = usesFacebookApp
-            self.session = session
-            if !session.start() {
-                self.session = nil
-                finish(.failure(FacebookOAuth.OAuthError.invalidCallback))
-            }
+        let callback: URL
+        do {
+            callback = try await web.callback(from: flow.authorizationURL, callbackScheme: "fb\(platform.facebookAppID)",
+                                              ephemeral: usesFacebookApp, presenter: self)
+        } catch is WebAuthenticationRun.Failure {
+            throw FacebookOAuth.OAuthError.invalidCallback
         }
+        return Credential(code: try flow.code(from: callback), redirectURI: flow.redirectURI)
     }
 
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {

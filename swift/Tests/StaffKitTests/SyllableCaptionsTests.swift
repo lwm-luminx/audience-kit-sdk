@@ -198,3 +198,48 @@ import Testing
     let data = try JSONEncoder().encode(rhythm)
     #expect(try JSONDecoder().decode(SyllableTiming.Rhythm.self, from: data) == rhythm)
 }
+
+@Test func audioSidecarsEnrichAuthoredCaptionsWithoutInventingBars() throws {
+    let json = #"{"format":"velvet-features/1","recording":{"title":"Song"},"analysis":{"pitch":{"rate":20,"frames":[60,null]},"bass":{"rate":20,"frames":[28,30]},"rhythm":{"bpm":120,"beatTimes":[0,0.5,1],"beatsPerBar":null,"downbeats":[]}}}"#
+    let features = try JSONDecoder().decode(AudioFeatureMetadata.self, from: Data(json.utf8))
+    let authored = SyllableLyrics(lines: [.init(start: 3, end: 5, syllables: [.init(text: "Hello", start: 3, end: 5)])])
+    let result = features.enriching(authored)
+    #expect(result.lines == authored.lines)
+    #expect(result.pitch?.frames.first! == 60)
+    #expect(result.bass?.frames.first! == 28)
+    #expect(result.rhythm?.beats == [0, 0.5, 1])
+    #expect(result.rhythm?.beatsPerBar == nil)
+    #expect(result.rhythm?.isDownbeat(at: 0) == false)
+    let explicit = SyllableTiming.Rhythm(bpm: 120, beats: [0, 0.5, 1], beatsPerBar: 3, downbeats: [0.5])
+    #expect(!explicit.isDownbeat(at: 0))
+    #expect(explicit.isDownbeat(at: 0.5))
+    let old = try JSONDecoder().decode(SyllableTiming.Rhythm.self, from: Data(#"{"bpm":120,"beats":[0,0.5],"beatsPerBar":4}"#.utf8))
+    #expect(old.beatsPerBar == 4)
+    #expect(!old.isDownbeat(at: 0))
+    let silence = json.replacingOccurrences(of: "\"bpm\":120", with: "\"bpm\":null")
+    #expect(try JSONDecoder().decode(AudioFeatureMetadata.self, from: Data(silence.utf8)).analysis.rhythm?.timing == nil)
+}
+
+@Test func originalNotesSurviveDecodeJoinTransformAndReencode() throws {
+    let syllable = SyllableTiming.Syllable(length: 5, start: 1, end: 2, confidence: 0.9,
+                                         note: "C4", midi: 60, originalNote: "B3", originalMidi: 59.12)
+    let key = SyllableTiming.MelodyKey(detectedKey: "B major", transposeSemitones: 1, targetKey: "C major")
+    let timing = SyllableTiming(recording: .init(title: "Song"), lyricVersion: "test", model: "test", lines: [
+        .init(digest: LyricTimingDigest.digest("Hello"), start: 1, end: 2, syllables: [syllable])
+    ], pitch: .init(rate: 20, frames: [59.12, nil]), bass: .init(rate: 20, frames: [35.1]), melody: key)
+    let decoded = try JSONDecoder().decode(SyllableTiming.self, from: JSONEncoder().encode(timing))
+    #expect(decoded == timing)
+    let joined = try #require(decoded.joined(with: ["Hello"]))
+    let anchored = joined.anchored(to: SyncedLyrics(lines: [.init(time: 1, text: "Hello")]))
+    for captions in [joined, joined.withBreaks(), anchored] {
+        let restored = SyllableTiming(lyrics: captions, recording: timing.recording, model: "test")
+        #expect(restored.lines.first?.syllables.first == syllable)
+        #expect(restored.melody == key)
+        #expect(restored.pitch == timing.pitch)
+        #expect(restored.bass == timing.bass)
+    }
+    let legacy = try JSONDecoder().decode(SyllableTiming.Syllable.self,
+        from: Data(#"{"length":5,"start":1,"end":2}"#.utf8))
+    #expect(legacy.originalMidi == nil)
+    #expect(legacy.midi == nil)
+}

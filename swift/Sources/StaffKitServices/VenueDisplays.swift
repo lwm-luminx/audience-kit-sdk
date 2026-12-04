@@ -599,3 +599,53 @@ extension VenueManagementClient {
         return nodes.compactMap { node in (try? encoder.encode(node)).map(VenueSnapshot.init(json:)) }
     }
 }
+
+/// A persistent connection or app identity; network addresses are deliberately excluded.
+public struct StaffScreenIdentifier: Codable, Sendable, Hashable {
+    public var kind: String
+    public var scope: String
+    public var value: String
+    public init(kind: String, scope: String = "", value: String) {
+        self.kind = kind; self.scope = scope; self.value = value
+    }
+    var input: GraphQLValue { .object(["kind": .string(kind), "scope": .string(scope), "value": .string(value)]) }
+}
+
+public struct StaffPhysicalScreen: Codable, Sendable, Hashable, Identifiable {
+    public let id: String
+    public let identifiers: [StaffScreenIdentifier]
+}
+
+extension VenueManagementClient {
+    /// Reports identifiers observed together on one TV. The server retains previous observations
+    /// and joins matching display routes within this venue, keeping route settings intact.
+    @discardableResult
+    public func reportScreenIdentifiers(displayID: String, identifiers: [StaffScreenIdentifier]) async throws -> StaffPhysicalScreen {
+        struct Payload: Decodable, Sendable { let physicalScreen: StaffPhysicalScreen }
+        struct Response: Decodable, Sendable { let reportVenueScreenIdentifiers: Payload }
+        let response = try await session.graphQL("""
+            mutation StaffScreenIdentifiers($display: ID!, $identifiers: [ScreenIdentifierInput!]!) {
+              reportVenueScreenIdentifiers(input: { displayId: $display, identifiers: $identifiers }) {
+                physicalScreen { id identifiers { kind scope value } }
+              }
+            }
+            """, variables: ["display": .string(displayID), "identifiers": .array(identifiers.map(\.input))], as: Response.self)
+        return response.reportVenueScreenIdentifiers.physicalScreen
+    }
+
+    /// Separate from the ordinary display query so old servers still serve the screen normally.
+    public func venueScreenIdentities(venueID: String) async throws -> [String: StaffPhysicalScreen] {
+        struct Display: Decodable, Sendable { let id: String; let physicalScreen: StaffPhysicalScreen? }
+        struct Venue: Decodable, Sendable { let displays: [Display] }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try await session.graphQL("""
+            query StaffScreenIdentities($venue: ID!) {
+              venues { venue(id: $venue) { displays { id physicalScreen { id identifiers { kind scope value } } } } }
+            }
+            """, variables: ["venue": .string(venueID)], as: Response.self)
+        return Dictionary(uniqueKeysWithValues: (response.venues.venue?.displays ?? []).compactMap { display in
+            display.physicalScreen.map { (display.id, $0) }
+        })
+    }
+}

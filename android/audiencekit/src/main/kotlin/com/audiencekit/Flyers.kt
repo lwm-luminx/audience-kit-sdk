@@ -189,6 +189,7 @@ public data class CommunityResource(
     val hours: List<ResourceSlot> = emptyList(),
     val sessions: List<ResourceSlot> = emptyList(),
     @SerialName("intake_note") val intakeNote: String? = null,
+    @SerialName("religious_affiliation") val religiousAffiliation: String? = null,
     @SerialName("source_url") val sourceUrl: String? = null,
     /** yyyy-mm-dd; null until someone has checked it, and the app shows no date. */
     @SerialName("checked_at") val checkedAt: String? = null,

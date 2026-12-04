@@ -16,9 +16,16 @@ public struct SyllableLyrics: Sendable, Equatable {
         public var end: TimeInterval
         /// How sure the aligner was, 0 to 1; nil when estimated or hand-made.
         public var confidence: Double?
+        /// C-key representative note; the original estimate is retained separately.
+        public var note: String?
+        public var midi: Int?
+        public var originalNote: String?
+        public var originalMidi: Double?
 
-        public init(text: String, start: TimeInterval, end: TimeInterval, confidence: Double? = nil) {
+        public init(text: String, start: TimeInterval, end: TimeInterval, confidence: Double? = nil,
+                    note: String? = nil, midi: Int? = nil, originalNote: String? = nil, originalMidi: Double? = nil) {
             self.text = text; self.start = start; self.end = max(start, end); self.confidence = confidence
+            self.note = note; self.midi = midi; self.originalNote = originalNote; self.originalMidi = originalMidi
         }
     }
 
@@ -57,14 +64,16 @@ public struct SyllableLyrics: Sendable, Equatable {
     public var bass: SyllableTiming.Pitch?
     /// Tempo, beat grid, and meter extracted from the isolated drums stem.
     public var rhythm: SyllableTiming.Rhythm?
+    public var melody: SyllableTiming.MelodyKey?
 
     public init(lines: [Line], estimated: Bool = false, pitch: SyllableTiming.Pitch? = nil,
-                bass: SyllableTiming.Pitch? = nil, rhythm: SyllableTiming.Rhythm? = nil) {
+                bass: SyllableTiming.Pitch? = nil, rhythm: SyllableTiming.Rhythm? = nil, melody: SyllableTiming.MelodyKey? = nil) {
         self.lines = lines.sorted { $0.start < $1.start }
         self.estimated = estimated
         self.pitch = pitch
         self.bass = bass
         self.rhythm = rhythm
+        self.melody = melody
     }
 
     /// The line being sung at `position`: the last that has started, or nil before the first.
@@ -105,11 +114,11 @@ public struct SyllableLyrics: Sendable, Equatable {
             let end = lyrics.lines.indices.contains(found + 1) ? max(start, lyrics.lines[found + 1].time) : max(start, line.end)
             func inside(_ time: TimeInterval) -> TimeInterval { min(max(time, start), end) }
             let syllables = line.syllables.map {
-                Syllable(text: $0.text, start: inside($0.start), end: inside($0.end), confidence: $0.confidence)
+                Syllable(text: $0.text, start: inside($0.start), end: inside($0.end), confidence: $0.confidence, note: $0.note, midi: $0.midi, originalNote: $0.originalNote, originalMidi: $0.originalMidi)
             }
             return Line(start: start, end: end, syllables: syllables, mismatch: line.mismatch, timed: line.timed)
         }
-        return SyllableLyrics(lines: placed, estimated: estimated, pitch: pitch, bass: bass, rhythm: rhythm)
+        return SyllableLyrics(lines: placed, estimated: estimated, pitch: pitch, bass: bass, rhythm: rhythm, melody: melody)
     }
 
     /// Syllable timing spread over line timing: each line's syllables (`Syllabifier`) share the time until the next
@@ -159,7 +168,7 @@ public struct SyllableLyrics: Sendable, Equatable {
             if !line.syllables.isEmpty { sungUntil = max(line.start, line.syllables.map(\.end).max() ?? line.end) }
         }
         if let duration, !lines.isEmpty { gap(until: duration) }
-        return SyllableLyrics(lines: out, estimated: estimated, pitch: pitch, bass: bass, rhythm: rhythm)
+        return SyllableLyrics(lines: out, estimated: estimated, pitch: pitch, bass: bass, rhythm: rhythm, melody: melody)
     }
 
     /// The lines as plain timed lyrics (each line at its start).
@@ -182,9 +191,16 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
         public var start: TimeInterval
         public var end: TimeInterval
         public var confidence: Double?
+        /// C-key representative note; the original estimate is retained separately.
+        public var note: String?
+        public var midi: Int?
+        public var originalNote: String?
+        public var originalMidi: Double?
 
-        public init(length: Int, start: TimeInterval, end: TimeInterval, confidence: Double? = nil) {
+        public init(length: Int, start: TimeInterval, end: TimeInterval, confidence: Double? = nil,
+                    note: String? = nil, midi: Int? = nil, originalNote: String? = nil, originalMidi: Double? = nil) {
             self.length = length; self.start = start; self.end = end; self.confidence = confidence
+            self.note = note; self.midi = midi; self.originalNote = originalNote; self.originalMidi = originalMidi
         }
     }
 
@@ -240,16 +256,35 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
         }
     }
 
-    /// Tempo, beat timestamps (seconds), and meter extracted from the isolated drums stem.
+    /// Tempo and beat timestamps. Meter and downbeats remain unknown unless explicitly measured.
     public struct Rhythm: Codable, Sendable, Equatable {
         public var bpm: Double
         public var beats: [Double]
-        public var beatsPerBar: Int
+        public var beatsPerBar: Int?
+        /// Explicit bar starts; beat zero is not assumed to be a downbeat.
+        public var downbeats: [Double]?
 
-        public init(bpm: Double, beats: [Double], beatsPerBar: Int) {
+        public init(bpm: Double, beats: [Double], beatsPerBar: Int? = nil, downbeats: [Double]? = nil) {
             self.bpm = bpm
             self.beats = beats
-            self.beatsPerBar = beatsPerBar
+            self.beatsPerBar = beatsPerBar.flatMap { $0 > 0 ? $0 : nil }
+            self.downbeats = downbeats
+        }
+
+        public func isDownbeat(at beat: Double) -> Bool {
+            (downbeats ?? []).contains { abs($0 - beat) < 0.025 }
+        }
+    }
+
+    public struct MelodyKey: Codable, Sendable, Equatable {
+        public var detectedKey: String
+        public var transposeSemitones: Int
+        public var targetKey: String
+
+        public init(detectedKey: String, transposeSemitones: Int, targetKey: String) {
+            self.detectedKey = detectedKey
+            self.transposeSemitones = transposeSemitones
+            self.targetKey = targetKey
         }
     }
 
@@ -267,13 +302,14 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
     public var pitch: Pitch?
     public var bass: Pitch?
     public var rhythm: Rhythm?
+    public var melody: MelodyKey?
 
     public init(recording: MediaRecording, works: [RecordingWorkLink] = [], lyricVersion: String, model: String,
                 createdAt: String? = nil, lines: [Line], pitch: Pitch? = nil, bass: Pitch? = nil,
-                rhythm: Rhythm? = nil) {
+                rhythm: Rhythm? = nil, melody: MelodyKey? = nil) {
         self.format = Self.currentFormat; self.recording = recording; self.works = works
         self.lyricVersion = lyricVersion; self.model = model; self.createdAt = createdAt; self.lines = lines
-        self.pitch = pitch; self.bass = bass; self.rhythm = rhythm
+        self.pitch = pitch; self.bass = bass; self.rhythm = rhythm; self.melody = melody
     }
 
     /// The cache key: the recording's identity (`MediaRecording.key`) with the lyric and model versions.
@@ -315,7 +351,7 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
         }
         let timed = lines.filter { !$0.syllables.isEmpty }.count
         guard worded > 0, worded * 2 >= timed else { return nil }
-        return SyllableLyrics(lines: placed, pitch: pitch, bass: bass, rhythm: rhythm)
+        return SyllableLyrics(lines: placed, pitch: pitch, bass: bass, rhythm: rhythm, melody: melody)
     }
 
     public func joined(with lyrics: SyncedLyrics) -> SyllableLyrics? { joined(with: lyrics.lines.map(\.text)) }
@@ -329,7 +365,8 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
             view.append(contentsOf: all[at..<(at + syllable.length)])
             at += syllable.length
             return SyllableLyrics.Syllable(text: String(view), start: syllable.start, end: syllable.end,
-                                           confidence: syllable.confidence)
+                                           confidence: syllable.confidence, note: syllable.note, midi: syllable.midi,
+                                           originalNote: syllable.originalNote, originalMidi: syllable.originalMidi)
         }
     }
 
@@ -344,11 +381,12 @@ public struct SyllableTiming: Codable, Sendable, Equatable {
                      let trimmed = index == line.syllables.count - 1
                          ? String(text.reversed().drop(while: \.isWhitespace).reversed()) : text
                      return Syllable(length: trimmed.precomposedStringWithCanonicalMapping.unicodeScalars.count,
-                                     start: syllable.start, end: syllable.end, confidence: syllable.confidence)
+                                     start: syllable.start, end: syllable.end, confidence: syllable.confidence, note: syllable.note, midi: syllable.midi,
+                                           originalNote: syllable.originalNote, originalMidi: syllable.originalMidi)
                  }, flag: line.mismatch ? "mismatch" : nil)
         }
         self.init(recording: recording, works: works, lyricVersion: Self.lyricVersion(of: lyrics.lines.map(\.text)),
-                  model: model, lines: lines)
+                  model: model, lines: lines, pitch: lyrics.pitch, bass: lyrics.bass, rhythm: lyrics.rhythm, melody: lyrics.melody)
     }
 }
 

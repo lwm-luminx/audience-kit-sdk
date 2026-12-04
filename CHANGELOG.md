@@ -5,6 +5,13 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift and Android: work recovered from the local Sites/Developer checkout consolidation (0.130.0).
+  `VenueManagementClient.reportScreenIdentifiers(displayID:identifiers:)` and `venueScreenIdentities(venueID:)`
+  with `StaffScreenIdentifier`/`StaffPhysicalScreen` (the API's `reportVenueScreenIdentifiers` and
+  `Display.physicalScreen`), for Velvet Display matching one physical TV across AirPlay, Cast and app routes.
+  `AudioFeatureMetadata` reads velvet-align `velvet-features/1` sidecars and fills in pitch, bass and rhythm that
+  authored lyrics lack; `SyllableTiming` keeps bass and rhythm when merging. `CommunityResource.religiousAffiliation`
+  (Swift and Android) carries the API's `religious_affiliation`. Not compiled here: Swift needs a Mac.
 - Swift: AI-generated banners for venue and event pages (0.129.0; audience_kit_api #1266, doc/BANNERS.md).
   `VenueManagementClient.generateVenueBanner(venueID:hint:)`, `venueBanners(venueID:)`, `applyVenueBanner(artID:)`
   for Velvet; `TalentManagementClient.generateEventBanner(eventID:hint:)`, `eventBanners(eventID:)`,

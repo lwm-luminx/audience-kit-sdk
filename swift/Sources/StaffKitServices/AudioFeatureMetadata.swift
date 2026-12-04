@@ -5,6 +5,12 @@ public struct AudioFeatureMetadata: Decodable, Sendable {
     public let format: String
     public let recording: MediaRecording
     public let analysis: Analysis
+    /// The audio file velvet-align measured (`source.path`, canonical), so a player can match the file it is playing.
+    public let source: Source?
+
+    public struct Source: Decodable, Sendable {
+        public let path: String
+    }
 
     public struct Analysis: Decodable, Sendable {
         public let pitch: SyllableTiming.Pitch?

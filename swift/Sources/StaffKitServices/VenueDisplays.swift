@@ -609,11 +609,28 @@ public struct StaffScreenIdentifier: Codable, Sendable, Hashable {
         self.kind = kind; self.scope = scope; self.value = value
     }
     var input: GraphQLValue { .object(["kind": .string(kind), "scope": .string(scope), "value": .string(value)]) }
+
+    /// The same connection: same kind and value (case and MAC separators aside, as the API normalizes them), and the
+    /// same scope unless either side didn't say one.
+    public func matches(_ other: StaffScreenIdentifier) -> Bool {
+        func normalized(_ value: String) -> String {
+            value.trimmingCharacters(in: .whitespaces).lowercased().filter { $0 != ":" && $0 != "-" }
+        }
+        guard kind == other.kind, normalized(value) == normalized(other.value) else { return false }
+        let mine = scope.trimmingCharacters(in: .whitespaces), theirs = other.scope.trimmingCharacters(in: .whitespaces)
+        return mine.isEmpty || theirs.isEmpty || mine == theirs
+    }
 }
 
 public struct StaffPhysicalScreen: Codable, Sendable, Hashable, Identifiable {
     public let id: String
     public let identifiers: [StaffScreenIdentifier]
+    /// The friendly name it was last seen advertising (nil when a read didn't ask for it).
+    public let name: String?
+
+    public init(id: String, identifiers: [StaffScreenIdentifier], name: String? = nil) {
+        self.id = id; self.identifiers = identifiers; self.name = name
+    }
 }
 
 extension VenueManagementClient {
@@ -631,6 +648,44 @@ extension VenueManagementClient {
             }
             """, variables: ["display": .string(displayID), "identifiers": .array(identifiers.map(\.input))], as: Response.self)
         return response.reportVenueScreenIdentifiers.physicalScreen
+    }
+
+    /// Screens seen on the venue's network that aren't one of its displays yet (`Venue.discoveredScreens`), to add.
+    public func discoveredScreens(venueID: String) async throws -> [StaffPhysicalScreen] {
+        struct Venue: Decodable, Sendable { let discoveredScreens: [StaffPhysicalScreen] }
+        struct Venues: Decodable, Sendable { let venue: Venue? }
+        struct Response: Decodable, Sendable { let venues: Venues }
+        let response = try await session.graphQL("""
+            query StaffDiscoveredScreens($venue: ID!) {
+              venues { venue(id: $venue) { discoveredScreens { id name identifiers { kind scope value } } } }
+            }
+            """, variables: ["venue": .string(venueID)], as: Response.self)
+        return response.venues.venue?.discoveredScreens ?? []
+    }
+
+    /// Adds a discovered screen to the venue's displays (`addDiscoveredVenueScreen`); one already added comes back.
+    public func addDiscoveredScreen(id: String) async throws -> StaffVenueDisplay {
+        struct Payload: Decodable, Sendable { let display: StaffVenueDisplay }
+        struct Response: Decodable, Sendable { let addDiscoveredVenueScreen: Payload }
+        let response = try await session.graphQL("""
+            mutation StaffDiscoveredScreenAdd($id: ID!) {
+              addDiscoveredVenueScreen(input: { physicalScreenId: $id }) { display { \(Self.venueDisplayFields) } }
+            }
+            """, variables: ["id": .string(id)], as: Response.self)
+        return response.addDiscoveredVenueScreen.display
+    }
+
+    /// Links 2 to 16 of the venue's displays as one physical TV (`linkVenueScreens`), keeping each display's settings.
+    @discardableResult
+    public func linkScreens(displayIDs: [String]) async throws -> StaffPhysicalScreen {
+        struct Payload: Decodable, Sendable { let physicalScreen: StaffPhysicalScreen }
+        struct Response: Decodable, Sendable { let linkVenueScreens: Payload }
+        let response = try await session.graphQL("""
+            mutation StaffScreensLink($ids: [ID!]!) {
+              linkVenueScreens(input: { displayIds: $ids }) { physicalScreen { id name identifiers { kind scope value } } }
+            }
+            """, variables: ["ids": .array(displayIDs.map(GraphQLValue.string))], as: Response.self)
+        return response.linkVenueScreens.physicalScreen
     }
 
     /// Separate from the ordinary display query so old servers still serve the screen normally.

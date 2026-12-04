@@ -2,10 +2,14 @@
 import AppKit
 import AuthenticationServices
 
-/// Facebook sign-in for the management apps on the Mac (Arbiter): the same OAuth dialog as on iOS, in a web
+/// Facebook sign-in for the management apps on the Mac (Arbiter, Velvet): the same OAuth dialog as on iOS, in a web
 /// authentication session, redirecting to fb<app ID>://authorize/ with a code for the API to exchange
 /// (``AudienceManagementSession/signIn(code:redirectURI:device:)``). There's no Facebook app to switch to, and the
 /// session takes its own redirect, so the app registers no URL scheme for it.
+///
+/// ``forLinkingPages(platform:)`` opens it with the publishing configuration for linking a Page to post as
+/// (``SocialAccountsClient/linkFacebook(_:code:redirectURI:facebookAppID:pageID:)``), not ephemeral, so it reuses the
+/// browser's Facebook sign-in: a venue's computer is often signed in to the venue's Page already.
 @MainActor
 public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
     public struct Credential: Sendable {
@@ -16,16 +20,33 @@ public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationCont
     public let platform: ManagementPlatform
     /// This app's own URL scheme, carried in the state as on iOS.
     public let ownScheme: String?
+    /// The Login for Business configuration the dialog opens with: the platform's sign-in one unless another is given,
+    /// such as ``ManagementPlatform/facebookPublishLoginConfigurationID`` for linking a Page to post as.
+    public let configurationID: String
+    /// Whether the web session keeps no cookies: true for signing in, false for linking, which reuses the browser's
+    /// Facebook sign-in.
+    public let ephemeral: Bool
     private var session: ASWebAuthenticationSession?
 
     public init(platform: ManagementPlatform,
-                ownScheme: String? = Bundle.main.object(forInfoDictionaryKey: "AudienceKitURLScheme") as? String) {
+                ownScheme: String? = Bundle.main.object(forInfoDictionaryKey: "AudienceKitURLScheme") as? String,
+                configurationID: String? = nil, ephemeral: Bool = true) {
         self.platform = platform
         self.ownScheme = ownScheme
+        self.configurationID = configurationID ?? platform.facebookLoginConfigurationID
+        self.ephemeral = ephemeral
+    }
+
+    /// Facebook sign-in with the platform's publishing configuration, for linking a Page and its Instagram account;
+    /// nil where it has none. Same API as on iOS.
+    public static func forLinkingPages(platform: ManagementPlatform) -> FacebookSignIn? {
+        platform.facebookPublishLoginConfigurationID.map {
+            FacebookSignIn(platform: platform, configurationID: $0, ephemeral: false)
+        }
     }
 
     public func signIn() async throws -> Credential {
-        let flow = FacebookOAuth(appID: platform.facebookAppID, configurationID: platform.facebookLoginConfigurationID,
+        let flow = FacebookOAuth(appID: platform.facebookAppID, configurationID: configurationID,
                                  returnScheme: ownScheme)
         return try await withCheckedThrowingContinuation { continuation in
             // A session that fails to start can still call its completion, so only the first outcome counts.
@@ -47,7 +68,7 @@ public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationCont
                 }
             }
             session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = true
+            session.prefersEphemeralWebBrowserSession = ephemeral
             self.session = session
             if !session.start() {
                 self.session = nil

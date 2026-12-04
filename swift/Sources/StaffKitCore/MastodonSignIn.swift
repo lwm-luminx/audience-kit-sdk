@@ -37,9 +37,13 @@ public enum MastodonLink {
     }
 }
 
-#if canImport(UIKit) && canImport(AuthenticationServices) && !os(tvOS)
+#if canImport(AuthenticationServices) && (os(iOS) || os(macOS))
 import AuthenticationServices
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// Runs a Mastodon server's sign-in page (from ``SocialAccountsClient``'s `mastodonAuthorizationURL`) in a web
 /// authentication session and returns the handle the API linked. The session catches the `audiencekit-social`
@@ -86,8 +90,12 @@ public final class MastodonSignIn: NSObject, ASWebAuthenticationPresentationCont
     }
 
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        #if canImport(UIKit)
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+        #else
+        NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first ?? ASPresentationAnchor()
+        #endif
     }
 }
 #endif

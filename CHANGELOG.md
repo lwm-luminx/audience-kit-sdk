@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: the rest of the screen and song-asset calls Velvet Display on staff-kit next was already using (0.130.1),
+  which the 0.130.0 recovery missed. `VenueManagementClient.discoveredScreens(venueID:)`,
+  `addDiscoveredScreen(id:)` and `linkScreens(displayIDs:)` (the API's `Venue.discoveredScreens`,
+  `addDiscoveredVenueScreen` and `linkVenueScreens`); `StaffPhysicalScreen.name`; `StaffScreenIdentifier.matches(_:)`;
+  `ensureSongAsset(venueID:hash:body:)` (`reportSongAsset`) and `VenueNowPlaying.songAssetHash`, sent only when set;
+  `AudioFeatureMetadata.source` (the sidecar's `source.path`). Built and tested on a Mac with Velvet Display.
 - Swift and Android: work recovered from the local Sites/Developer checkout consolidation (0.130.0).
   `VenueManagementClient.reportScreenIdentifiers(displayID:identifiers:)` and `venueScreenIdentities(venueID:)`
   with `StaffScreenIdentifier`/`StaffPhysicalScreen` (the API's `reportVenueScreenIdentifiers` and

@@ -154,12 +154,32 @@ public struct VenueNowPlaying: Decodable, Sendable, Equatable {
     /// venue's other screens run the sing-along's lyrics from it.
     public var positionMs: Int?
     public var playing: Bool?
+    /// The content hash of the song file this venue uploaded (`VenueSongAsset`), so other screens fetch that exact
+    /// recording once and cache it. Sent only with positionMs, and only once uploaded (the API refuses an unknown hash).
+    public var songAssetHash: String?
 
     public init(title: String, artist: String? = nil, album: String? = nil, artworkUrl: String? = nil,
                 source: String? = nil, upNext: [UpNextSong]? = nil, trackUri: String? = nil, positionMs: Int? = nil,
                 playing: Bool? = nil) {
         self.title = title; self.artist = artist; self.album = album; self.artworkUrl = artworkUrl; self.source = source
         self.upNext = upNext; self.trackUri = trackUri; self.positionMs = positionMs; self.playing = playing
+    }
+}
+
+extension VenueManagementClient {
+    /// Uploads a song asset (lyrics, syllables and analysis as versioned JSON) for this device's venue
+    /// (`reportSongAsset`), once per content hash: the API keeps the first upload of a hash and returns it again.
+    /// `hash` is the SHA-256 of `body`'s exact UTF-8 bytes. Only a venue device with the music permission may.
+    public func ensureSongAsset(venueID: String, hash: String, body: String) async throws {
+        struct Asset: Decodable, Sendable { let contentHash: String }
+        struct Payload: Decodable, Sendable { let asset: Asset }
+        struct Response: Decodable, Sendable { let reportSongAsset: Payload }
+        _ = venueID // The API takes the venue from the device's sign-in; kept so callers name the venue they mean.
+        _ = try await session.graphQL("""
+            mutation VelvetSongAsset($hash: String!, $body: String!) {
+              reportSongAsset(input: { contentHash: $hash, body: $body }) { asset { contentHash } }
+            }
+            """, variables: ["hash": .string(hash), "body": .string(body)], as: Response.self)
     }
 }
 
@@ -190,11 +210,16 @@ extension VenueManagementClient {
             if let artwork = song.artworkUrl { variables["artworkUrl"] = .string(artwork) }
             if let source = song.source { variables["source"] = .string(source) }
             if let uri = song.trackUri { variables["trackUri"] = .string(uri) }
+            // The hash only when there is one, so an API from before songAssetHash still takes the rest.
+            let hash = song.songAssetHash.flatMap { $0.isEmpty ? nil : $0 }
+            if let hash { variables["songAssetHash"] = .string(hash) }
+            let hashVariable = hash == nil ? "" : ", $songAssetHash: String"
+            let hashArgument = hash == nil ? "" : ", songAssetHash: $songAssetHash"
             if let reply = try? await session.graphQL("""
                 mutation VelvetNowPlayingAt($title: String, $artist: String, $album: String, $artworkUrl: String, \
-                $source: String, $upNext: [UpNextTrackInput!], $trackUri: String, $positionMs: Int, $playing: Boolean) {
+                $source: String, $upNext: [UpNextTrackInput!], $trackUri: String, $positionMs: Int, $playing: Boolean\(hashVariable)) {
                   reportNowPlaying(input: { title: $title, artist: $artist, album: $album, artworkUrl: $artworkUrl, \
-                source: $source, upNext: $upNext, trackUri: $trackUri, positionMs: $positionMs, playing: $playing }) { \
+                source: $source, upNext: $upNext, trackUri: $trackUri, positionMs: $positionMs, playing: $playing\(hashArgument) }) { \
                 nowPlaying { title artist album artworkUrl source } }
                 }
                 """, variables: variables, as: Response.self) {

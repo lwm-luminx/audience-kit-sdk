@@ -225,6 +225,18 @@ public actor AudienceManagementSession {
         }
     }
 
+    /// Signs in with Google on the platform (`POST /v1/token/google`), with Google's redirect from
+    /// ``StaffGoogleSignIn``: trades its code for Google's ID token, then that for a session. The API finds the account by
+    /// the Google account's verified email, so ``choices()`` lists its audiences. False when they declined on Google's
+    /// page.
+    @discardableResult
+    public func signIn(google authorization: GoogleAuthorization, callbackURL: URL,
+                       device: DeviceDescription) async throws -> Bool {
+        try await observing {
+            try await client.signIn(google: authorization, callbackURL: callbackURL, device: device) != nil
+        }
+    }
+
     /// Signs in with a session the API already issued (a sign-in's `token` answer, or its bare JWT read into a
     /// ``Credential``), for tools like `arbiterctl sign-in` that hand a running app a token instead of going through a
     /// sign-in sheet. The credential is stored as if this device had signed in; the caller checks it works (by fetching

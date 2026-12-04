@@ -51,42 +51,21 @@ import AppKit
 /// their server in Safari.
 @MainActor
 public final class MastodonSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
-    private var session: ASWebAuthenticationSession?
+    private let web = WebAuthenticationRun()
 
     public override init() { super.init() }
 
     public func link(authorizationURL: URL) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            // A session that fails to start can still call its completion, so only the first outcome counts.
-            var finished = false
-            let finish: @MainActor (Result<String, Error>) -> Void = { result in
-                guard !finished else { return }
-                finished = true
-                continuation.resume(with: result)
-            }
-            let session = ASWebAuthenticationSession(url: authorizationURL,
-                                                     callbackURLScheme: MastodonLink.callbackScheme) { [weak self] callback, error in
-                Task { @MainActor in
-                    self?.session = nil
-                    if let error {
-                        let cancelled = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
-                        finish(.failure(cancelled ? MastodonLink.LinkError.declined : error))
-                        return
-                    }
-                    finish(Result {
-                        guard let callback else { throw MastodonLink.LinkError.invalidCallback }
-                        return try MastodonLink.handle(from: callback)
-                    })
-                }
-            }
-            session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = false
-            self.session = session
-            if !session.start() {
-                self.session = nil
-                finish(.failure(MastodonLink.LinkError.invalidCallback))
-            }
+        let callback: URL
+        do {
+            callback = try await web.callback(from: authorizationURL, callbackScheme: MastodonLink.callbackScheme,
+                                              ephemeral: false, presenter: self)
+        } catch is WebAuthenticationRun.Failure {
+            throw MastodonLink.LinkError.invalidCallback
+        } catch where error.isWebAuthenticationCancel {
+            throw MastodonLink.LinkError.declined
         }
+        return try MastodonLink.handle(from: callback)
     }
 
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {

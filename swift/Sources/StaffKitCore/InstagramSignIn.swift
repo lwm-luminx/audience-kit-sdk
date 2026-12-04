@@ -148,7 +148,7 @@ public final class InstagramSignIn: NSObject, ASWebAuthenticationPresentationCon
 
     public let baseURL: URL
     public let app: String
-    private var session: ASWebAuthenticationSession?
+    private let web = WebAuthenticationRun()
 
     public init(baseURL: URL, app: String = Bundle.main.bundleIdentifier ?? "") {
         self.baseURL = baseURL
@@ -158,43 +158,23 @@ public final class InstagramSignIn: NSObject, ASWebAuthenticationPresentationCon
     /// With `publish`, connects the account for posting as it: the credential is for `linkInstagram`, not signing in.
     public func signIn(publish: Bool = false) async throws -> Credential {
         let flow = InstagramOAuth(baseURL: baseURL, app: app, publish: publish)
-        return try await withCheckedThrowingContinuation { continuation in
-            // A session that fails to start can still call its completion, so only the first outcome counts.
-            var finished = false
-            let finish: @MainActor (Result<Credential, Error>) -> Void = { result in
-                guard !finished else { return }
-                finished = true
-                continuation.resume(with: result)
-            }
-            let session = ASWebAuthenticationSession(url: flow.authorizationURL,
-                                                     callbackURLScheme: InstagramOAuth.callbackScheme) { [weak self] callback, error in
-                Task { @MainActor in
-                    self?.session = nil
-                    if let error {
-                        let cancelled = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
-                        finish(.failure(cancelled ? InstagramOAuth.OAuthError.declined : error))
-                        return
-                    }
-                    finish(Result {
-                        guard let callback else { throw InstagramOAuth.OAuthError.invalidCallback }
-                        return Credential(ticket: try InstagramOAuth.ticket(from: callback), verifier: flow.verifier)
-                    })
-                }
-            }
-            session.presentationContextProvider = self
-            #if os(macOS)
-            // Linking from a Mac (Velvet) reuses the browser's Instagram sign-in: a venue's computer is often
-            // signed in to its accounts already. Signing in to AudienceKit stays ephemeral.
-            session.prefersEphemeralWebBrowserSession = !publish
-            #else
-            session.prefersEphemeralWebBrowserSession = true
-            #endif
-            self.session = session
-            if !session.start() {
-                self.session = nil
-                finish(.failure(InstagramOAuth.OAuthError.invalidCallback))
-            }
+        #if os(macOS)
+        // Linking from a Mac (Velvet) reuses the browser's Instagram sign-in: a venue's computer is often signed in to
+        // its accounts already. Signing in to AudienceKit stays ephemeral.
+        let ephemeral = !publish
+        #else
+        let ephemeral = true
+        #endif
+        let callback: URL
+        do {
+            callback = try await web.callback(from: flow.authorizationURL, callbackScheme: InstagramOAuth.callbackScheme,
+                                              ephemeral: ephemeral, presenter: self)
+        } catch is WebAuthenticationRun.Failure {
+            throw InstagramOAuth.OAuthError.invalidCallback
+        } catch where error.isWebAuthenticationCancel {
+            throw InstagramOAuth.OAuthError.declined
         }
+        return Credential(ticket: try InstagramOAuth.ticket(from: callback), verifier: flow.verifier)
     }
 
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {

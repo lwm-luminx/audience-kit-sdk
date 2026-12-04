@@ -5,6 +5,13 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.134.0): fixes a crash when a web sign-in comes back on the Mac. `ASWebAuthenticationSession` calls its
+  completion on its own queue (macOS: the SafariLaunchAgent XPC queue), and the sign-ins' completion closures were
+  main-actor isolated, so Swift's isolation check trapped (`EXC_BREAKPOINT`, Velvet 1.0 (1648)). `FacebookSignIn` (iOS
+  and Mac), `InstagramSignIn` and `MastodonSignIn` now run through `WebAuthenticationRun`, whose handler is made off
+  the main actor and resumes once. Also Sign in with Google for the staff apps: `StaffGoogleSignIn` (AudienceKit's
+  Google iOS client, which the Mac uses too) and `AudienceManagementSession.signIn(google:callbackURL:device:)`
+  (`POST /v1/token/google` on the platform).
 - Swift: posting now as a listing's linked accounts (0.133.0), for the apps' Post now and the Meta review screencast.
   `SocialAccountsClient.post(_:accountIDs:body:photo:)` (the API's `createSocialPost`; no subscription needed) and
   `posts(of:limit:)` (`Person.socialPosts` / `Venue.socialPosts`), returning `SocialPost` with each account's

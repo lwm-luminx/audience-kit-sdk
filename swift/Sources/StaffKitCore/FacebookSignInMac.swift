@@ -26,7 +26,7 @@ public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationCont
     /// Whether the web session keeps no cookies: true for signing in, false for linking, which reuses the browser's
     /// Facebook sign-in.
     public let ephemeral: Bool
-    private var session: ASWebAuthenticationSession?
+    private let web = WebAuthenticationRun()
 
     public init(platform: ManagementPlatform,
                 ownScheme: String? = Bundle.main.object(forInfoDictionaryKey: "AudienceKitURLScheme") as? String,
@@ -48,33 +48,14 @@ public final class FacebookSignIn: NSObject, ASWebAuthenticationPresentationCont
     public func signIn() async throws -> Credential {
         let flow = FacebookOAuth(appID: platform.facebookAppID, configurationID: configurationID,
                                  returnScheme: ownScheme)
-        return try await withCheckedThrowingContinuation { continuation in
-            // A session that fails to start can still call its completion, so only the first outcome counts.
-            var finished = false
-            let finish: @MainActor (Result<Credential, Error>) -> Void = { result in
-                guard !finished else { return }
-                finished = true
-                continuation.resume(with: result)
-            }
-            let session = ASWebAuthenticationSession(url: flow.authorizationURL,
-                                                     callbackURLScheme: "fb\(platform.facebookAppID)") { [weak self] callback, error in
-                Task { @MainActor in
-                    self?.session = nil
-                    if let error { finish(.failure(error)); return }
-                    finish(Result {
-                        guard let callback else { throw FacebookOAuth.OAuthError.invalidCallback }
-                        return Credential(code: try flow.code(from: callback), redirectURI: flow.redirectURI)
-                    })
-                }
-            }
-            session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = ephemeral
-            self.session = session
-            if !session.start() {
-                self.session = nil
-                finish(.failure(FacebookOAuth.OAuthError.invalidCallback))
-            }
+        let callback: URL
+        do {
+            callback = try await web.callback(from: flow.authorizationURL, callbackScheme: "fb\(platform.facebookAppID)",
+                                              ephemeral: ephemeral, presenter: self)
+        } catch is WebAuthenticationRun.Failure {
+            throw FacebookOAuth.OAuthError.invalidCallback
         }
+        return Credential(code: try flow.code(from: callback), redirectURI: flow.redirectURI)
     }
 
     /// The web session takes its own redirect, so an opened URL is never one: always false. Here so apps call the

@@ -5,6 +5,9 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift tests: the loyalty tests' fake server signs with Security's raw RSA on Apple platforms (CRT elsewhere)
+  instead of the full private exponent, which took 46-90 s per signature in a debug build. The loyalty card tests
+  timed out on their own, and in a parallel run they held up the shared stub until about 50 other tests timed out.
 - Swift (0.131.0): social linking on the Mac, for Velvet's Social tab. `InstagramSignIn` and `MastodonSignIn` now
   build for macOS too (AppKit presentation anchor), and the Mac `FacebookSignIn` takes a `configurationID` and has
   `forLinkingPages(platform:)`, as on iOS. Linking on the Mac (Facebook's publishing dialog, Instagram with `publish`)

@@ -156,3 +156,38 @@ private func socialAccounts(_ stub: Stub) -> SocialAccountsClient {
         try MastodonLink.handle(from: #require(URL(string: "audiencekit-social://mastodon?error=link_failed&error_description=Try%20again")))
     }
 }
+
+@Test func postingNowSendsTheAccountsBodyAndPhoto() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"""
+        {"data":{"createSocialPost":{"post":{"id":"sp1","body":"Tonight at The Review Room","status":"publishing","publishedAt":null,
+          "deliveries":[{"id":"d1","provider":"instagram","status":"publishing","remoteUrl":null,"error":null,"publishedAt":null}]}}}}
+        """#) }
+    let post = try await socialAccounts(stub).post(.person(id: "p1"), accountIDs: ["i1"], body: "Tonight at The Review Room",
+                                                   photo: "https://example.com/poster.jpg")
+    #expect(post.id == "sp1")
+    #expect(post.deliveries.first?.provider == "instagram")
+    #expect(!post.isFinished)
+    let request = try #require(stub.requests.last)
+    let input = try #require(((try request.jsonBody()["variables"] as? [String: Any])?["input"]) as? [String: Any])
+    #expect(input["ownerId"] as? String == "p1")
+    #expect(input["accountIds"] as? [String] == ["i1"])
+    #expect(input["body"] as? String == "Tonight at The Review Room")
+    #expect(input["photo"] as? String == "https://example.com/poster.jpg")
+}
+
+@Test func aVenuesPostsSayWhereTheyWentLive() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"""
+        {"data":{"venues":{"venue":{"socialPosts":[{"id":"sp1","body":"Hi","status":"partial","publishedAt":"2026-12-04T20:00:00Z",
+          "deliveries":[
+            {"id":"d1","provider":"instagram","status":"published","remoteUrl":"https://www.instagram.com/p/abc/","error":null,"publishedAt":"2026-12-04T20:00:00Z"},
+            {"id":"d2","provider":"facebook","status":"failed","remoteUrl":null,"error":"Token expired","publishedAt":null}]}]}}}}
+        """#) }
+    let posts = try await socialAccounts(stub).posts(of: .venue(id: "v1"), limit: 5)
+    let post = try #require(posts.first)
+    #expect(post.isFinished)
+    #expect(post.deliveries.first?.remoteUrl == "https://www.instagram.com/p/abc/")
+    #expect(post.deliveries.last?.error == "Token expired")
+    let body = try #require(stub.requests.last).jsonBody()
+    #expect((body["query"] as? String)?.contains("venues { venue(id: $id) { socialPosts(limit: $limit)") == true)
+    #expect((body["variables"] as? [String: Any])?["limit"] as? Int == 5)
+}

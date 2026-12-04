@@ -69,6 +69,52 @@ public struct LinkedSocialAccounts: Sendable, Hashable {
     }
 }
 
+/// A post sent to some of a listing's connected accounts (`createSocialPost`), and where it went: one delivery per
+/// account, each scheduled, publishing, published (with its live address) or failed (with the network's reason).
+public struct SocialPost: Decodable, Sendable, Identifiable, Hashable {
+    public struct Delivery: Decodable, Sendable, Identifiable, Hashable {
+        public let id: String
+        /// facebook, instagram, bluesky or mastodon.
+        public let provider: String
+        /// scheduled, publishing, published or failed.
+        public let status: String
+        public let remoteUrl: String?
+        public let error: String?
+        public let publishedAt: String?
+
+        public init(id: String, provider: String, status: String, remoteUrl: String? = nil, error: String? = nil,
+                    publishedAt: String? = nil) {
+            self.id = id
+            self.provider = provider
+            self.status = status
+            self.remoteUrl = remoteUrl
+            self.error = error
+            self.publishedAt = publishedAt
+        }
+
+        /// Whether the network has answered, either way.
+        public var isFinished: Bool { status == "published" || status == "failed" || status == "canceled" }
+    }
+
+    public let id: String
+    public let body: String
+    /// draft, scheduled, publishing, published, partial (some accounts refused), failed or canceled.
+    public let status: String
+    public let publishedAt: String?
+    public let deliveries: [Delivery]
+
+    public init(id: String, body: String, status: String, publishedAt: String? = nil, deliveries: [Delivery]) {
+        self.id = id
+        self.body = body
+        self.status = status
+        self.publishedAt = publishedAt
+        self.deliveries = deliveries
+    }
+
+    /// Whether every account has answered.
+    public var isFinished: Bool { !deliveries.isEmpty && deliveries.allSatisfy(\.isFinished) }
+}
+
 /// Which networks the apps may offer to link for posting (and Automatic posting with them): the server's switch, so
 /// linking can wait for Meta's App Review without an app build. `everyone` is for every build, App Store included;
 /// `sandbox` is for builds in Apple's sandbox (TestFlight, App Review, Xcode) and includes `everyone`.
@@ -232,6 +278,54 @@ public struct SocialAccountsClient: Sendable {
             throw AudienceKitError.decoding("The Mastodon sign-in page was missing")
         }
         return url
+    }
+
+    static let postFields = "id body status publishedAt deliveries { id provider status remoteUrl error publishedAt }"
+
+    /// Posts now as some of the listing's connected accounts (`createSocialPost`): `body`, and a photo, an https image
+    /// address or a `data:` URI, which Instagram requires. Each account gets it in the background; read
+    /// ``posts(of:limit:)`` for where it went live. Posting by hand needs no subscription.
+    public func post(_ owner: Owner, accountIDs: [String], body: String, photo: String? = nil) async throws -> SocialPost {
+        struct Payload: Decodable, Sendable { let post: SocialPost }
+        struct Response: Decodable, Sendable { let createSocialPost: Payload? }
+        var input: [String: GraphQLValue] = [
+            "ownerId": .string(owner.id), "accountIds": .array(accountIDs.map(GraphQLValue.string)), "body": .string(body),
+        ]
+        if let photo, !photo.isEmpty { input["photo"] = .string(photo) }
+        let response = try await session.graphQL("""
+            mutation StaffCreateSocialPost($input: SocialPostCreateInput!) {
+              createSocialPost(input: $input) { post { \(Self.postFields) } }
+            }
+            """, variables: ["input": .object(input)], as: Response.self)
+        guard let payload = response.createSocialPost else { throw AudienceKitError.decoding("The post was missing") }
+        return payload.post
+    }
+
+    /// The listing's posts to its social accounts, newest first, with where each went.
+    public func posts(of owner: Owner, limit: Int = 10) async throws -> [SocialPost] {
+        let variables: [String: GraphQLValue] = ["id": .string(owner.id), "limit": .int(limit)]
+        switch owner {
+        case .person:
+            struct Person: Decodable, Sendable { let socialPosts: [SocialPost] }
+            struct People: Decodable, Sendable { let person: Person? }
+            struct Response: Decodable, Sendable { let people: People }
+            let response = try await session.graphQL("""
+                query StaffPersonSocialPosts($id: ID!, $limit: Int) {
+                  people { person(id: $id) { socialPosts(limit: $limit) { \(Self.postFields) } } }
+                }
+                """, variables: variables, as: Response.self)
+            return response.people.person?.socialPosts ?? []
+        case .venue:
+            struct Venue: Decodable, Sendable { let socialPosts: [SocialPost] }
+            struct Venues: Decodable, Sendable { let venue: Venue? }
+            struct Response: Decodable, Sendable { let venues: Venues }
+            let response = try await session.graphQL("""
+                query StaffVenueSocialPosts($id: ID!, $limit: Int) {
+                  venues { venue(id: $id) { socialPosts(limit: $limit) { \(Self.postFields) } } }
+                }
+                """, variables: variables, as: Response.self)
+            return response.venues.venue?.socialPosts ?? []
+        }
     }
 
     /// Stops posting as one of the listing's accounts and forgets its token. The account stays on the listing's

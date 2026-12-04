@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: posting now as a listing's linked accounts (0.133.0), for the apps' Post now and the Meta review screencast.
+  `SocialAccountsClient.post(_:accountIDs:body:photo:)` (the API's `createSocialPost`; no subscription needed) and
+  `posts(of:limit:)` (`Person.socialPosts` / `Venue.socialPosts`), returning `SocialPost` with each account's
+  `Delivery` (status, live `remoteUrl`, or the network's `error`). Not compiled here: Swift needs a Mac.
 - Swift: a venue's own automatic posting for Velvet (0.132.0). `SocialAutopostsClient.autoposts(venueID:)` and
   `autoposts(of:)` (the API's `Venue.socialAutopostPlan` / `socialPostingEntitled`, API #1271), plus `save(ownerID:)`,
   `approve(_:ownerID:)` and `skip(_:ownerID:)` for a person or a venue; the `personID:` versions call them. Not

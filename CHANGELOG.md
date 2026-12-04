@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.131.0): social linking on the Mac, for Velvet's Social tab. `InstagramSignIn` and `MastodonSignIn` now
+  build for macOS too (AppKit presentation anchor), and the Mac `FacebookSignIn` takes a `configurationID` and has
+  `forLinkingPages(platform:)`, as on iOS. Linking on the Mac (Facebook's publishing dialog, Instagram with `publish`)
+  isn't ephemeral, so it reuses the browser's sign-in to the venue's accounts; signing in to AudienceKit still is.
 - Swift and Android: work recovered from the local Sites/Developer checkout consolidation (0.130.0).
   `VenueManagementClient.reportScreenIdentifiers(displayID:identifiers:)` and `venueScreenIdentities(venueID:)`
   with `StaffScreenIdentifier`/`StaffPhysicalScreen` (the API's `reportVenueScreenIdentifiers` and

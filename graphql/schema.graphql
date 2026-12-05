@@ -4562,9 +4562,10 @@ type BasicCard implements ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -5240,9 +5241,10 @@ type ChatCard implements ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -6884,6 +6886,11 @@ type CommunityResource implements ISupportResource {
   phone: String
 
   """
+  Specific religious affiliation or faith context, if any.
+  """
+  religiousAffiliation: String
+
+  """
   A DV or stalking resource: show the quick-exit button, keep it out of history
   and recents, and use title everywhere but its page body.
   """
@@ -7348,7 +7355,8 @@ input ContributionSubmitInput {
   localeId: ID
 
   """
-  For a missing venue or event: the member says it isn't the existingVenue or existingEvent it matched, so file it anyway.
+  For a missing venue, event or person: the member says it isn't the
+  existingVenue, existingEvent or existingPerson it matched; file it anyway.
   """
   notListed: Boolean = false
 
@@ -7376,6 +7384,11 @@ type ContributionSubmitPayload {
   The listed event a missing event already is.
   """
   existingEvent: Event
+
+  """
+  The listed person a missing person already is.
+  """
+  existingPerson: Person
 
   """
   The listed venue a missing venue already is.
@@ -8743,6 +8756,11 @@ type EquipmentTrack {
   this time, not the whole second reportedAt gives. Null on an older report.
   """
   reportedAtMs: Float
+
+  """
+  Hash of the cloud song asset; fetch once and cache.
+  """
+  songAssetHash: String
 
   """
   Equipment adapter, such as alphatheta-connect.
@@ -10531,9 +10549,10 @@ type EventsCard implements ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -11015,9 +11034,10 @@ type FlyersCard implements ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -13404,9 +13424,10 @@ interface ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -23190,9 +23211,10 @@ type PeopleCard implements ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -25107,9 +25129,10 @@ type PostsCard implements ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -25919,9 +25942,10 @@ type PromoSlotCard implements ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -29894,9 +29918,10 @@ type StageCard implements ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -30051,7 +30076,7 @@ type Submission {
   locale: Locale
 
   """
-  The person it is about (SOCIAL_LINK).
+  The person it is about (SOCIAL_LINK), or that approving it added.
   """
   person: Person
 
@@ -30224,6 +30249,11 @@ enum SubmissionKind {
   An event that is not listed yet.
   """
   MISSING_EVENT
+
+  """
+  A performer, host, DJ, producer or LGBTQ+ cultural figure or organization that is not listed yet.
+  """
+  MISSING_PERSON
 
   """
   A venue that is not listed yet.
@@ -32729,6 +32759,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasRollUp
   loyalty: IVenueLoyalty
 
   """
+  Whether its screens rotate in its upcoming events' posters between looks at
+  the lineup: on unless the venue turns them off.
+  """
+  marqueeEventPosters: Boolean!
+
+  """
   The Hot Mess slogan slides (by id, as in hotmess.social/marquee/slogans.json)
   the venue turned off on its TV marquee; every other one shows. New lines show
   until the venue turns them off.
@@ -32748,6 +32784,16 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasReviews & HasRollUp
   lineup: on unless the venue turns them off.
   """
   marqueeSlogans: Boolean!
+
+  """
+  Whether its screens rotate in its "follow us" slides, one social network at a time: on unless the venue turns them off.
+  """
+  marqueeSocialSlides: Boolean!
+
+  """
+  Whether its screens rotate in tonight's hosts' and performers' tip posters: on unless the venue turns them off.
+  """
+  marqueeTipPosters: Boolean!
 
   """
   Its order screen's menu, in order. Hidden lines only for its managers and devices.
@@ -34408,9 +34454,10 @@ type VenueTriviaView implements IVenueTrivia {
 
 """
 A group of venues: nearby (venues.nearby), where friends are (venues.friends),
-on tonight (venues.tonight), all of them (venues.all), the "help fill your city"
-card (venues.thinCity, no venues), or a locale on the Everywhere view with a few
-of its venues to show in turn (locales.showcase; open the LOCALE layout for it).
+on tonight (venues.tonight), all of them (venues.all), community spaces
+(venues.spaces), the "help fill your city" card (venues.thinCity, no venues), or
+a locale on the Everywhere view with a few of its venues to show in turn
+(locales.showcase; open the LOCALE layout for it).
 """
 type VenuesCard implements ICard {
   """
@@ -34421,9 +34468,10 @@ type VenuesCard implements ICard {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 
@@ -34582,9 +34630,10 @@ type WebCard implements ICard & IPromoContent {
   """
   What it is: now.stage, now.chat, now.smallTalk, posts.tonight, posts.locale,
   articles.locale, events.upcoming, venues.nearby, venues.friends,
-  venues.tonight, venues.all, venues.thinCity, locales.showcase,
-  people.playingThisWeek, people.basedHere, people.everyone, pings, flyers, web
-  or promo.slot. New kinds are added; a kind the app did not list in cardKinds is never sent.
+  venues.tonight, venues.all, venues.spaces, venues.thinCity, locales.showcase,
+  people.playingThisWeek, people.playingThisWeek, people.basedHere,
+  people.everyone, pings, flyers, web or promo.slot. New kinds are added; a kind
+  the app did not list in cardKinds is never sent.
   """
   kind: String!
 

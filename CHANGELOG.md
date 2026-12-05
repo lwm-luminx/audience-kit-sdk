@@ -5,6 +5,11 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.138.0): a venue picks which slides its screens rotate in between looks at the lineup, beyond the Hot Mess
+  posters. `VenueMarqueeSettings.eventPosters`, `tipPosters` and `socialSlides` (the API's `Venue.marqueeEventPosters`,
+  `marqueeTipPosters`, `marqueeSocialSlides`; all true from a server from before them, with `hasSlideChoices` false),
+  read by `marqueeSettings(venueID:)` and set with `setMarqueeSettings(venueID:eventPosters:tipPosters:socialSlides:)`.
+  Not compiled here: Swift needs a Mac.
 - Swift: post sets (0.137.0), for Backstage. `PostSetsClient.sets()` (the API's `postSets`), `preview(_:for:target:posters:startsOn:)`
   (a `schedulePostSet` dry run, returning `PlannedSetPost`s with each post's time, words, link, poster or `drawn`, and
   whether it's gone by or taken) and `schedule(_:for:accountIDs:...)`. `PostSetTarget` points the posts at a city,

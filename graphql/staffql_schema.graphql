@@ -2809,6 +2809,11 @@ type CommunityResource implements ISupportResource {
   phone: String
 
   """
+  Specific religious affiliation or faith context, if any.
+  """
+  religiousAffiliation: String
+
+  """
   A DV or stalking resource: show the quick-exit button, keep it out of history
   and recents, and use title everywhere but its page body.
   """
@@ -4215,6 +4220,11 @@ type EquipmentTrack {
   this time, not the whole second reportedAt gives. Null on an older report.
   """
   reportedAtMs: Float
+
+  """
+  Hash of the cloud song asset; fetch once and cache.
+  """
+  songAssetHash: String
 
   """
   Equipment adapter, such as alphatheta-connect.
@@ -9798,6 +9808,11 @@ interface IVenueMusic @mixin(extensionKey: "music", field: "music", null: false,
     """
     query: String!
   ): [MusicServiceTrack!]! @endpoint(in: [STAFF])
+
+  """
+  Song data cached by hash, readable by this venue’s music and screen devices.
+  """
+  songAsset(contentHash: String!): VenueSongAsset @endpoint(in: [STAFF])
 }
 
 """
@@ -16598,6 +16613,26 @@ enum PhotographerStatus {
 }
 
 """
+One physical TV, shared by its app, AirPlay, Chromecast and other display routes.
+"""
+type PhysicalScreen {
+  """
+  The canonical screen UUID.
+  """
+  id: ID!
+
+  """
+  Previously reported connection and app IDs.
+  """
+  identifiers: [ScreenIdentifier!]!
+
+  """
+  Last observed friendly name.
+  """
+  name: String
+}
+
+"""
 A venue's food and drink pickup now (PickupOrders.board): what its screens show
 on the pickup board, and the "your order is ready" banner over any screen for
 orders that just became ready.
@@ -17257,6 +17292,12 @@ enum PosterArtKind {
   lays real cut-out headshots and its own text over.
   """
   BACKGROUND
+
+  """
+  A wide, text-free image generated for a venue's or event's page in the apps
+  (generateBanner), which applyBanner makes its banner.
+  """
+  BANNER
 
   """
   A finished poster an artist made. It overrides the generated poster.
@@ -21189,6 +21230,31 @@ enum ScreenFont {
 }
 
 """
+A namespaced connection or app identifier for one physical TV.
+"""
+type ScreenIdentifier {
+  """
+  The identifier namespace.
+  """
+  kind: String!
+
+  """
+  Last reported observation.
+  """
+  lastSeenAt: ISO8601DateTime!
+
+  """
+  The app or signing-key scope, when applicable.
+  """
+  scope: String!
+
+  """
+  The normalized identifier.
+  """
+  value: String!
+}
+
+"""
 A venue's own board layout, made in Velvet's layout editor: blocks on a grid
 over a 16:9 screen. A board entry draws it with layout CUSTOM and its layoutId.
 """
@@ -23274,7 +23340,7 @@ type Submission {
   locale: Locale
 
   """
-  The person it is about (SOCIAL_LINK).
+  The person it is about (SOCIAL_LINK), or that approving it added.
   """
   person: Person
 
@@ -23427,6 +23493,11 @@ enum SubmissionKind {
   An event that is not listed yet.
   """
   MISSING_EVENT
+
+  """
+  A performer, host, DJ, producer or LGBTQ+ cultural figure or organization that is not listed yet.
+  """
+  MISSING_PERSON
 
   """
   A venue that is not listed yet.
@@ -24984,6 +25055,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasPosterArt & HasRevi
   description: String
 
   """
+  Observed screens available to add, excluding configured display routes.
+  """
+  discoveredScreens: [PhysicalScreen!]! @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
   Its screen groups (such as Bar TVs): sets of screens that show the same thing. Its managers and devices only.
   """
   displayGroups: [VenueDisplayGroup!]! @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
@@ -25176,6 +25252,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasPosterArt & HasRevi
   loyalty: IVenueLoyalty
 
   """
+  Whether its screens rotate in its upcoming events' posters between looks at
+  the lineup: on unless the venue turns them off.
+  """
+  marqueeEventPosters: Boolean!
+
+  """
   The Hot Mess slogan slides (by id, as in hotmess.social/marquee/slogans.json)
   the venue turned off on its TV marquee; every other one shows. New lines show
   until the venue turns them off.
@@ -25195,6 +25277,16 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasPosterArt & HasRevi
   lineup: on unless the venue turns them off.
   """
   marqueeSlogans: Boolean!
+
+  """
+  Whether its screens rotate in its "follow us" slides, one social network at a time: on unless the venue turns them off.
+  """
+  marqueeSocialSlides: Boolean!
+
+  """
+  Whether its screens rotate in tonight's hosts' and performers' tip posters: on unless the venue turns them off.
+  """
+  marqueeTipPosters: Boolean!
 
   """
   Its order screen's menu, in order. Hidden lines only for its managers and devices.
@@ -25474,6 +25566,18 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasPosterArt & HasRevi
   (connectSocialFacebook, connectSocialBluesky). Its managers only; empty for everyone else.
   """
   socialAccounts: [SocialAccount!]! @requires(permissions: ["venues:write:*", "venues:write:mine", "venues:write:venue"]) @endpoint(in: [STAFF])
+
+  """
+  Its automatic post plan in the audience (saveSocialAutopostPlan), if it has one. Its managers only.
+  """
+  socialAutopostPlan: SocialAutopostPlan @requires(permissions: ["venues:write:*", "venues:write:mine", "venues:write:venue"]) @endpoint(in: [STAFF])
+
+  """
+  Whether it holds the social_posting entitlement (Backstage’s $5/month
+  subscription), bought for it or held by its audience, which its own managers
+  need to plan automatic posts. Its managers only; false for everyone else.
+  """
+  socialPostingEntitled: Boolean! @requires(permissions: ["venues:write:*", "venues:write:mine", "venues:write:venue"]) @endpoint(in: [STAFF])
 
   """
   Posts it sent or scheduled to its social accounts, newest first. Its managers only.
@@ -25923,6 +26027,11 @@ type VenueDisplay implements IDisplayTarget {
   openSafetyAlert: Boolean!
 
   """
+  The physical TV and its known connection identifiers.
+  """
+  physicalScreen: PhysicalScreen
+
+  """
   What it shows, best first: its group's ranking while it is in one, so a screen
   follows its group by reading this as before.
   """
@@ -26319,6 +26428,11 @@ input VenueInput {
   localeId: ID
 
   """
+  Whether its screens rotate in its upcoming events' posters (Venue.marqueeEventPosters).
+  """
+  marqueeEventPosters: Boolean
+
+  """
   The Hot Mess slogan slides (by id) to leave off its TV marquee, replacing the
   list (Venue.marqueeHiddenSlogans); an empty list shows them all.
   """
@@ -26328,6 +26442,16 @@ input VenueInput {
   Whether its TV marquee shows Hot Mess slogan slides between the lineup (Venue.marqueeSlogans).
   """
   marqueeSlogans: Boolean
+
+  """
+  Whether its screens rotate in its "follow us" social slides (Venue.marqueeSocialSlides).
+  """
+  marqueeSocialSlides: Boolean
+
+  """
+  Whether its screens rotate in tonight's tip posters (Venue.marqueeTipPosters).
+  """
+  marqueeTipPosters: Boolean
 
   """
   Its name. Defaults to its Facebook Page's.
@@ -27058,6 +27182,11 @@ type VenueMusicView implements IVenueMusic {
     """
     query: String!
   ): [MusicServiceTrack!]! @endpoint(in: [STAFF])
+
+  """
+  Song data cached by hash, readable by this venue’s music and screen devices.
+  """
+  songAsset(contentHash: String!): VenueSongAsset @endpoint(in: [STAFF])
 }
 
 """
@@ -27543,6 +27672,17 @@ type VenueSlideshow {
   Its slides in order, whatever their dates.
   """
   slides: [VenueSlide!]!
+}
+
+"""
+Immutable song lyrics, syllables and musical analysis. Cache by contentHash; clocks arrive separately.
+"""
+type VenueSongAsset {
+  """
+  Versioned JSON content. SHA-256 of these exact UTF-8 bytes is contentHash.
+  """
+  body: String!
+  contentHash: String!
 }
 
 """

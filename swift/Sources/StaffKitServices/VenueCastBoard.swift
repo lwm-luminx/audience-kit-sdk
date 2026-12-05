@@ -122,8 +122,9 @@ public struct VenueCastBoard {
             }
             board["slogans"] = settings
         }
-        if !posters.isEmpty { board["posters"] = posters.map(\.castMessage) }
-        if !social.isEmpty { board["social"] = MarqueeSocial.castProfiles(social) }
+        // Left out where the venue turned those slides off (VenueMarqueeSettings), so the receiver needn't know.
+        if !posters.isEmpty, slogans?.eventPosters ?? true { board["posters"] = posters.map(\.castMessage) }
+        if !social.isEmpty, slogans?.socialSlides ?? true { board["social"] = MarqueeSocial.castProfiles(social) }
         if chat {
             // A special leaves the wall at its end time, as it leaves the room in Hot Mess.
             let showing = messages.filter { $0.showsToGuests(expiresBefore: expiresBefore, at: now) }

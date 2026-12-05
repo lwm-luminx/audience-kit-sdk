@@ -67024,6 +67024,12 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasPosterArt & HasRevi
   loyalty: IVenueLoyalty
 
   """
+  Whether its screens rotate in its upcoming events' posters between looks at
+  the lineup: on unless the venue turns them off.
+  """
+  marqueeEventPosters: Boolean!
+
+  """
   The Hot Mess slogan slides (by id, as in hotmess.social/marquee/slogans.json)
   the venue turned off on its TV marquee; every other one shows. New lines show
   until the venue turns them off.
@@ -67043,6 +67049,16 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasPosterArt & HasRevi
   lineup: on unless the venue turns them off.
   """
   marqueeSlogans: Boolean!
+
+  """
+  Whether its screens rotate in its "follow us" slides, one social network at a time: on unless the venue turns them off.
+  """
+  marqueeSocialSlides: Boolean!
+
+  """
+  Whether its screens rotate in tonight's hosts' and performers' tip posters: on unless the venue turns them off.
+  """
+  marqueeTipPosters: Boolean!
 
   """
   Its order screen's menu, in order. Hidden lines only for its managers and devices.
@@ -69176,6 +69192,11 @@ input VenueInput {
   localeId: ID
 
   """
+  Whether its screens rotate in its upcoming events' posters (Venue.marqueeEventPosters).
+  """
+  marqueeEventPosters: Boolean
+
+  """
   The Hot Mess slogan slides (by id) to leave off its TV marquee, replacing the
   list (Venue.marqueeHiddenSlogans); an empty list shows them all.
   """
@@ -69185,6 +69206,16 @@ input VenueInput {
   Whether its TV marquee shows Hot Mess slogan slides between the lineup (Venue.marqueeSlogans).
   """
   marqueeSlogans: Boolean
+
+  """
+  Whether its screens rotate in its "follow us" social slides (Venue.marqueeSocialSlides).
+  """
+  marqueeSocialSlides: Boolean
+
+  """
+  Whether its screens rotate in tonight's tip posters (Venue.marqueeTipPosters).
+  """
+  marqueeTipPosters: Boolean
 
   """
   Its name. Defaults to its Facebook Page's.

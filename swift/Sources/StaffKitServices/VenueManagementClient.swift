@@ -20,6 +20,8 @@ public struct VenueWorkspace: Decodable, Sendable, Identifiable {
         public let provider: String
         public let handle: String
         public let url: String?
+        /// The account's name in place of a handle that is only a number (a Facebook Page by its ID), when read.
+        public let name: String?
     }
     public let id: String
     public let name: String?

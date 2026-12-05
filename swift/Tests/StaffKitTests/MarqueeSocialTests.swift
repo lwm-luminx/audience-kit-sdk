@@ -4,8 +4,9 @@ import Testing
 
 // The follow-us slide in the screens' poster loop: which of a venue's social links show, and how.
 
-private func link(_ provider: String, _ handle: String, _ url: String?) throws -> VenueWorkspace.SocialLink {
-    let json: [String: Any] = ["provider": provider, "handle": handle, "url": url ?? NSNull()]
+private func link(_ provider: String, _ handle: String, _ url: String?, name: String? = nil) throws
+    -> VenueWorkspace.SocialLink {
+    let json: [String: Any] = ["provider": provider, "handle": handle, "url": url ?? NSNull(), "name": name ?? NSNull()]
     return try JSONDecoder().decode(VenueWorkspace.SocialLink.self, from: JSONSerialization.data(withJSONObject: json))
 }
 
@@ -53,4 +54,14 @@ private func link(_ provider: String, _ handle: String, _ url: String?) throws -
     board.social = MarqueeSocial.profiles([try link("tiktok", "neighbours", "https://tiktok.com/@neighbours")])
     let social = board.message(venue: place, events: [])["social"] as? [[String: Any]]
     #expect(social?.first?["handle"] as? String == "@neighbours")
+}
+
+@Test func aFacebookPageKnownByNumberShowsItsNameNeverTheNumber() throws {
+    let page = "https://facebook.com/61550000000001"
+    #expect(MarqueeSocial.profiles([try link("facebook", "61550000000001", page, name: "Try-Angles SLC")],
+                                   venueName: "Club Try-Angles").map(\.handle) == ["Try-Angles SLC"])
+    #expect(MarqueeSocial.profiles([try link("facebook", "61550000000001", page)], venueName: "Club Try-Angles")
+        .map(\.handle) == ["Club Try-Angles"])
+    #expect(MarqueeSocial.profiles([try link("facebook", "61550000000001", page)]).isEmpty)
+    #expect(MarqueeSocial.displayHandle(provider: "facebook", handle: "club1234567") == "club1234567")
 }

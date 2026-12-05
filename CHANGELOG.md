@@ -5,7 +5,7 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
-- Swift + Kotlin (0.139.0): trusted devices, so a member an audience admin vouched for signs in from a jailbroken or
+- Swift + Kotlin (0.141.0): trusted devices, so a member an audience admin vouched for signs in from a jailbroken or
   rooted phone where the audience enforces attestation (the API's `POST /v1/token/trust`, audience_kit_api #1289).
   `enrollTrustedDevice(code:)` spends the admin's one-time code on a certificate over a non-exportable P-256 key
   (Swift `SecureEnclaveTrustedDeviceKey`, Kotlin `KeystoreTrustedDeviceKey` with StrongBox where there is one);
@@ -15,6 +15,16 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
   `ASSecurityKeyAuthenticator` and `TrustedDeviceAttestor.withSecurityKeys` in AudienceKitUI; the audience host must
   be a `webcredentials:` associated domain). Not compiled here: the Secure Enclave, AuthenticationServices and
   Android Keystore pieces need a Mac / the Android SDK; the shared logic is tested on Linux and the JVM.
+- Swift (0.140.0): TestFlight invites, for Focus. `TestflightInvites` holds the staff endpoint's GraphQL
+  (`me { testflightApps testflightTesters(groupId:) }`, `inviteTestflightTester`, `resendTestflightInvite`,
+  `removeTestflightTester`) with `TestflightApp`, `TestflightGroup` (`invitable`: external groups only) and
+  `TestflightTester` (`displayName`, `stateTitle`, `isPublicLink`), and `TestflightInvitesCopy`. AudienceKit
+  administrators only; the API calls App Store Connect (API #1287, whose staff schema this carries, with
+  `Audience.ownPerson` and `Person.audienceOwn` from API next).
+- Swift (0.139.0): poster sets. `VenueMarqueeSettings.posterSets` (`MarqueePosterSet`: id, name, shared, on, posters;
+  the API's `Venue.marqueePosterSets`) and `posterSetsOff`; set with `setMarqueeSettings(venueID:posterSetsOff:)`. With
+  sets (`hasPosterSets`), a venue's screens show every poster of the sets it has on, and `hiddenSlogans` no longer
+  leaves any out (also left out of the cast board).
 - Swift (0.138.0): a venue picks which slides its screens rotate in between looks at the lineup, beyond the Hot Mess
   posters. `VenueMarqueeSettings.eventPosters`, `tipPosters` and `socialSlides` (the API's `Venue.marqueeEventPosters`,
   `marqueeTipPosters`, `marqueeSocialSlides`; all true from a server from before them, with `hasSlideChoices` false),

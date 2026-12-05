@@ -36,9 +36,13 @@ export const TV_ROOM_KEEP = 12;
 
 export const emptyRoom: TVRoom = { pinned: null, messages: [], expiresBefore: null };
 
-/** What the wall shows: what people and the venue say, not the room's own automatic notices. */
+/**
+ * What the wall shows: what people and the venue say and the room's mixer questions, not the room's other automatic
+ * notices.
+ */
 export function onWall(message: Json): boolean {
-  return str(message.id) !== "" && message.automatic !== true && (str(message.message).trim() !== "" || message.kind === "PHOTO");
+  const prompt = !!message.prompt && typeof message.prompt === "object";
+  return str(message.id) !== "" && (message.automatic !== true || prompt) && (str(message.message).trim() !== "" || message.kind === "PHOTO");
 }
 
 const sentAt = (message: Json) => parseInstant(message.sentAt)?.getTime() ?? 0;
@@ -159,6 +163,7 @@ function tvEntry(entry: Json, zone: string): Json {
     role: kind !== "ACT" ? "" : song ? `Singing “${song}”` : (ROLES[str(entry.role)] ?? ""),
     time: timing === "NONE" || !start ? "" : (timing === "SOFT" ? "~" : "") + clock(start, zone),
     state: state === "on" || state === "done" ? state : "upcoming",
+    ...(kind === "INTERMISSION" ? { intermission: true } : {}),
     images: people.map((person) => safeWebUrl(person.avatarUrl)).filter((url): url is string => !!url).slice(0, 2),
   };
 }
@@ -170,6 +175,41 @@ export function tvHostName(message: Json): string | null {
   const title = str(message.title);
   const hosted = message.kind === "ANNOUNCEMENT" && message.postedAsVenue === true && title.endsWith(HOST_SUFFIX);
   return hosted ? title.slice(0, -HOST_SUFFIX.length) : null;
+}
+
+const wholeNumber = (value: unknown): number | null => {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value);
+  if (typeof value === "string" && /^-?\d+$/.test(value.trim())) return parseInt(value, 10);
+  return null;
+};
+
+/**
+ * Who a message is from on the wall (guests left; host, venue and staff right with their tag): null for a guest (or
+ * the room's mixer question), else "VENUE", "HOST" or "STAFF".
+ */
+export function chatTag(message: Json): string | null {
+  if (tvHostName(message) !== null) return "HOST";
+  if (message.postedAsVenue === true) return "VENUE";
+  if (message.postedAsAudience === true) return null;
+  const role = str(message.role);
+  return role === "HOST" || role === "STAFF" || role === "VENUE" ? role : null;
+}
+
+/**
+ * The room's mixer question (a chat prompt up in the room): its words and "3 of 6", from the newest message carrying
+ * one; null with none.
+ */
+export function mixer(messages: Json[]): { text: string; progress: string | null } | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const prompt = messages[index]!.prompt;
+    if (!prompt || typeof prompt !== "object") continue;
+    const frame = obj(prompt);
+    if (!str(frame.text).trim() || frame.kind === "TRIVIA") continue;
+    const number = wholeNumber(frame.number);
+    const total = wholeNumber(frame.total);
+    return { text: str(frame.text), progress: number === null ? null : total !== null ? `${number} of ${total}` : `${number}` };
+  }
+  return null;
 }
 
 /** What a message says on the wall: a titled post that isn't the host's leads with its title unless the words do. */
@@ -234,16 +274,22 @@ export function tvBoard(venue: Json, night: Json | null, room: TVRoom | null, no
   if (room) {
     const chat = roomShowing(room, now);
     const pinned = chat.pinned ? str(chat.pinned.title).trim() || tvMessageText(chat.pinned) : "";
+    const question = mixer(chat.messages);
     board.chat = {
       pinned: pinned || null,
+      // The room's mixer question in its own card, so it isn't lost up the wall.
+      ...(question ? { mixer: question } : {}),
       messages: chat.messages.map((message) => {
         const asVenue = message.postedAsVenue === true;
         const avatar = safeWebUrl(message.avatarUrl);
         const photo = message.kind === "PHOTO" ? safeWebUrl(message.photoUrl) : null;
+        // Guests on the left; the venue, hosts and staff on the right with their tag.
+        const tag = chatTag(message);
         return {
           sender: tvHostName(message) ?? (asVenue ? venueName || "The venue" : str(message.name) || "Guest"),
           text: tvMessageText(message),
           venue: asVenue,
+          ...(tag ? { tag } : {}),
           ...(avatar ? { avatar } : {}),
           ...(photo ? { photo } : {}),
         };

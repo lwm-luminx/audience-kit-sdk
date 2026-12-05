@@ -5,6 +5,16 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Node: the Velvet TV logic the Google TV app has, for the Samsung TV app (staff-kit `apps/velvet_tizen`).
+  `Velvet.tvShowing` picks what a screen shows from its ranked list (board, chat wall, slideshow, photo wall, live
+  activity, pickup, menu, song requests); `Velvet.TVRotation` and `TVStagger` run the break slides (safety, tip,
+  social, event poster, photo, slogan, slideshow frame) so several screens in a room don't show the same one;
+  `Velvet.spotlight`, `boardCode`, `karaokeScan`, `requestedBy`, `comingUp`, `chatTag` and `mixer` fill the board;
+  `Velvet.liveShowing` with the bingo, trivia (teams, lock-ins, standings) and sing-along helpers fills the live
+  screen. New queries in `Velvet.Queries` (`venueDetails`, `displays`, `photos`, `nowPlaying`, `pickup`, `menu`,
+  `requests`, `drawing`, `bingo`, `trivia`, `teamTrivia`, `triviaStandings`, `liveActivity`, `liveSongContent`,
+  `screenBackdrops`, `tipBanner`, `safetyPoster`), each checked against the staff schema. Ported case for case
+  from the Kotlin `VelvetTvLogic` tests.
 - Swift (0.143.0): closed safety alerts for Arbiter. `SafetyResponderClient.closedAlerts(localeID:first:)` reads the
   API's `pastSafetyAlerts` (audience_kit_api, alert history): closed and cancelled alerts the caller covers, newest
   closed first, however long ago, with their outcome and staff note. An API before alert history refuses it.

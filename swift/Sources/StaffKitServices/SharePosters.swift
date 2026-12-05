@@ -96,7 +96,8 @@ public struct SharePack: Sendable {
     public let art: [Art]
     /// The event photo or performer banner: shared as it is when there's nothing to make a poster from.
     public let bannerUrl: String?
-    /// What the poster is of, for asking for more art: EVENT or PERSON (the API's PosterSubjectType), and its ID.
+    /// What the poster is of, for asking for more art and saving one: VENUE, EVENT or PERSON (the API's
+    /// PosterSubjectType), and its ID.
     public let subjectType: String
     public let subjectID: String
     /// The venue's own photos a poster can stand on instead of generated art (an event's venue, a performer's home
@@ -288,6 +289,42 @@ extension TalentManagementClient {
                          pending: event.posterArt.filter { $0.isGenerating && !$0.banner })
     }
 
+    /// The venue itself, its art and own photos, and a signed link to its page.
+    static let venueShareQuery = """
+        query VelvetVenueShare($id: ID!, $path: String!) {
+          shareLink(path: $path, lifetime: MONTH) { url }
+          venues { venue(id: $id) {
+            id name bannerUrl locale { name } \(backdropFields)
+            \(shareArtFields)
+          } }
+        }
+        """
+
+    /// A venue's own poster (no lineup): its name, its city, its photos and art, and a signed link to its page.
+    public func venueShare(id: String) async throws -> SharePack? {
+        struct Response: Decodable, Sendable {
+            struct Link: Decodable, Sendable { let url: String }
+            struct Venue: Decodable, Sendable {
+                struct Locale: Decodable, Sendable { let name: String? }
+                let name: String?
+                let bannerUrl: String?
+                let locale: Locale?
+                let screenBackdrops: [ScreenBackdrop]?
+                let posterArt: [SharePack.Art]
+            }
+            struct Venues: Decodable, Sendable { let venue: Venue? }
+            let shareLink: Link?
+            let venues: Venues
+        }
+        let response = try await session.graphQL(Self.venueShareQuery, variables: ["id": .string(id), "path": .string("/venues/\(id)")],
+                                                as: Response.self)
+        guard let venue = response.venues.venue else { return nil }
+        return SharePack(link: response.shareLink.flatMap { URL(string: $0.url) }, title: venue.name ?? "", when: "",
+                         place: venue.locale?.name ?? "", performers: [], art: Self.ready(venue.posterArt), bannerUrl: venue.bannerUrl,
+                         subjectType: "VENUE", subjectID: id, venuePhotos: venue.screenBackdrops ?? [],
+                         pending: venue.posterArt.filter { $0.isGenerating && !$0.banner })
+    }
+
     public func personShare(id: String) async throws -> SharePack? {
         struct Response: Decodable, Sendable {
             struct Link: Decodable, Sendable { let url: String }
@@ -385,8 +422,8 @@ extension TalentManagementClient {
         }
         """
 
-    /// Asks the image model for a new text-free background for the event or performer (`subjectType` EVENT or
-    /// PERSON), in `orientation` (PORTRAIT, LANDSCAPE or SQUARE). It answers GENERATING at once: poll
+    /// Asks the image model for a new text-free background for the venue, event or performer (`subjectType` VENUE,
+    /// EVENT or PERSON), in `orientation` (PORTRAIT, LANDSCAPE or SQUARE). It answers GENERATING at once: poll
     /// ``posterArt(subjectType:id:)`` until it's READY or FAILED (up to a minute). Only whoever may change the listing
     /// may ask; the API refuses with a message when the audience hasn't linked an image model.
     public func generatePosterBackground(subjectType: String, id: String, orientation: String = "PORTRAIT",
@@ -401,8 +438,8 @@ extension TalentManagementClient {
             .generatePosterBackground?.posterArt
     }
 
-    /// Adds the performer's own finished poster (an artist's, or one they made) as the listing's commissioned poster:
-    /// it takes over from the drawn one wherever it shows. `photo` is an https URL or a `data:` URI.
+    /// Adds a finished poster (an artist's, their own flyer, or one the studio generated) as the venue's, event's or
+    /// performer's commissioned poster: it takes over from the drawn one wherever it shows. `photo` is an https URL or a `data:` URI.
     public func addPosterArtwork(subjectType: String, id: String, photo: String, artistName: String? = nil,
                                  width: Int? = nil, height: Int? = nil) async throws -> SharePack.Art? {
         struct Response: Decodable, Sendable {
@@ -418,7 +455,7 @@ extension TalentManagementClient {
         return try await session.graphQL(Self.addArtworkMutation, variables: variables, as: Response.self).addPosterArtwork?.posterArt
     }
 
-    /// All of the event's or performer's poster art, newest first, generating and failed ones too: what the studio
+    /// All of the venue's, event's or performer's poster art, newest first, generating and failed ones too: what the studio
     /// polls while a background is being made.
     public func posterArt(subjectType: String, id: String) async throws -> [SharePack.Art] {
         if subjectType == "PERSON" {
@@ -429,6 +466,15 @@ extension TalentManagementClient {
             }
             let query = "query BackstagePersonPosterArt($id: ID!) { people { person(id: $id) { id \(Self.shareArtFields) } } }"
             return try await session.graphQL(query, variables: ["id": .string(id)], as: Response.self).people.person?.posterArt ?? []
+        }
+        if subjectType == "VENUE" {
+            struct Response: Decodable, Sendable {
+                struct Venue: Decodable, Sendable { let posterArt: [SharePack.Art] }
+                struct Venues: Decodable, Sendable { let venue: Venue? }
+                let venues: Venues
+            }
+            let query = "query VelvetVenuePosterArt($id: ID!) { venues { venue(id: $id) { id \(Self.shareArtFields) } } }"
+            return try await session.graphQL(query, variables: ["id": .string(id)], as: Response.self).venues.venue?.posterArt ?? []
         }
         struct Response: Decodable, Sendable {
             struct Event: Decodable, Sendable { let posterArt: [SharePack.Art] }

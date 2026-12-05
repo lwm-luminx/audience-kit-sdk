@@ -110,6 +110,16 @@ private let savedEvent = #"{"id":"event","name":"Hot Mess","startAt":"2026-10-10
     #expect((series["query"] as? String)?.contains("EventSeriesDeleteInput!") == true)
 }
 
+@Test func cancelingADateAndTheRestOfItsSeriesUsesItsOwnMutation() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{}}"#) }
+    let client = venueClient(stub)
+    try await client.cancelEventAndFollowing(id: "event")
+    let body = try #require(stub.requests.last).jsonBody()
+    #expect((body["query"] as? String)?.contains("cancelEventAndFollowing(input: $input)") == true)
+    #expect((body["query"] as? String)?.contains("EventCancelFollowingInput!") == true)
+    #expect(((body["variables"] as? [String: Any])?["input"] as? [String: Any])?["id"] as? String == "event")
+}
+
 @Test func doorListsTonightsAdmissionsAndRefundsOne() async throws {
     let admission = #"{"id":"cover","amount":{"cents":1000,"currency":"usd"},"total":{"cents":1120,"currency":"usd"},"status":"PAID","checkedInAt":null,"scanCount":0,"createdAt":"2026-10-10T04:00:00Z","profile":{"id":"u-ada","name":"Ada","avatarUrl":null}}"#
     let stub = Stub { request in

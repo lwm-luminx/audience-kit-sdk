@@ -22,6 +22,13 @@ public struct VenueMarqueeSettings: Decodable, Sendable, Equatable {
     public var socialSlides: Bool
     /// Whether the server keeps the three choices above; an older one doesn't, and the apps leave them out.
     public var hasSlideChoices: Bool
+    /// The standard poster sets offered to the venue (`Venue.marqueePosterSets`: AudienceKit's and its audience's),
+    /// each on or off; its screens show every poster of the sets it has on (Rick, 2026-12-05). Empty from a server
+    /// from before sets.
+    public var posterSets: [MarqueePosterSet]
+    /// Whether the server keeps poster sets: then `posters` is already the union of the sets that are on, and the
+    /// one-by-one `hiddenSlogans` leaves none out.
+    public var hasPosterSets: Bool
     /// The posters (by `MarqueeSlide.id`) the venue turned off (`Venue.marqueeHiddenSlogans`); empty from a server
     /// from before the choice.
     public var hiddenSlogans: [String]
@@ -31,16 +38,17 @@ public struct VenueMarqueeSettings: Decodable, Sendable, Equatable {
 
     public init(marqueeSlogans: Bool, adultVenue: Bool, hiddenSlogans: [String] = [], posters: [MarqueeSlide] = [],
                 eventPosters: Bool = true, tipPosters: Bool = true, socialSlides: Bool = true,
-                hasSlideChoices: Bool = false) {
+                hasSlideChoices: Bool = false, posterSets: [MarqueePosterSet]? = nil) {
         self.marqueeSlogans = marqueeSlogans; self.adultVenue = adultVenue; self.hiddenSlogans = hiddenSlogans
         self.posters = posters
         self.eventPosters = eventPosters; self.tipPosters = tipPosters; self.socialSlides = socialSlides
         self.hasSlideChoices = hasSlideChoices
+        self.posterSets = posterSets ?? []; self.hasPosterSets = posterSets != nil
     }
 
     private enum CodingKeys: String, CodingKey {
         case marqueeSlogans, adultVenue, marqueeHiddenSlogans, marqueePosters
-        case marqueeEventPosters, marqueeTipPosters, marqueeSocialSlides
+        case marqueeEventPosters, marqueeTipPosters, marqueeSocialSlides, marqueePosterSets
     }
 
     public init(from decoder: Decoder) throws {
@@ -54,10 +62,33 @@ public struct VenueMarqueeSettings: Decodable, Sendable, Equatable {
         tipPosters = try container.decodeIfPresent(Bool.self, forKey: .marqueeTipPosters) ?? true
         socialSlides = try container.decodeIfPresent(Bool.self, forKey: .marqueeSocialSlides) ?? true
         hasSlideChoices = events != nil
+        let sets = try container.decodeIfPresent([MarqueePosterSet].self, forKey: .marqueePosterSets)
+        posterSets = sets ?? []
+        hasPosterSets = sets != nil
     }
+
+    /// The sets the venue turned off, by ID (`Venue.marqueePosterSetsOff`).
+    public var posterSetsOff: [String] { posterSets.filter { !$0.on }.map(\.id) }
 
     /// The posters its TV shows now (`MarqueeSlide.showing`).
     public var showing: [MarqueeSlide] { MarqueeSlide.showing(posters, for: self) }
+}
+
+/// A set of standard posters a venue's screens show or leave out as a whole (`MarqueePosterSet` in the API):
+/// AudienceKit's own, offered in every audience, or one of the venue's audience's ("Hot Mess posters").
+public struct MarqueePosterSet: Decodable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    /// True for AudienceKit's own set.
+    public let shared: Bool
+    /// Whether the venue's screens show it.
+    public var on: Bool
+    /// Its approved posters, the adult ones only where the venue is flagged.
+    public let posters: [MarqueeSlide]
+
+    public init(id: String, name: String, shared: Bool = false, on: Bool = true, posters: [MarqueeSlide] = []) {
+        self.id = id; self.name = name; self.shared = shared; self.on = on; self.posters = posters
+    }
 }
 
 /// One standard poster (slogan slide): a 16:9 picture with its own code, from the venue's audience's set or
@@ -85,7 +116,8 @@ public struct MarqueeSlide: Decodable, Sendable, Equatable, Identifiable {
     /// none it turned off.
     public static func showing(_ slides: [MarqueeSlide], for settings: VenueMarqueeSettings?) -> [MarqueeSlide] {
         guard let settings, settings.marqueeSlogans else { return [] }
-        let hidden = Set(settings.hiddenSlogans)
+        // With sets, the server's list is already the union of the sets that are on.
+        let hidden = settings.hasPosterSets ? [] : Set(settings.hiddenSlogans)
         return choices(slides, adultVenue: settings.adultVenue).filter { !hidden.contains($0.id) }
     }
 
@@ -106,13 +138,27 @@ extension VenueManagementClient {
         let response: Response
         do {
             response = try await session.graphQL("""
-                query VelvetMarqueeSlides($id: ID!) { venues { venue(id: $id) { marqueeSlogans adultVenue marqueeHiddenSlogans marqueePosters { id image adult } marqueeEventPosters marqueeTipPosters marqueeSocialSlides } } }
+                query VelvetMarqueePosterSets($id: ID!) { venues { venue(id: $id) { marqueeSlogans adultVenue marqueeHiddenSlogans marqueePosters { id image adult } marqueeEventPosters marqueeTipPosters marqueeSocialSlides marqueePosterSets { id name shared on posters { id image adult } } } } }
                 """, variables: variables, as: Response.self)
         } catch {
-            response = try await legacyMarqueeSettings(variables: variables, as: Response.self)
+            response = try await slidesMarqueeSettings(variables: variables, as: Response.self)
         }
         guard let settings = response.venues.venue else { throw AudienceKitError.notFound }
         return settings
+    }
+
+    /// The read from before poster sets.
+    private func slidesMarqueeSettings<Response: Decodable & Sendable>(variables: [String: GraphQLValue],
+                                                                       as type: Response.Type) async throws -> Response {
+        let response: Response
+        do {
+            response = try await session.graphQL("""
+                query VelvetMarqueeSlides($id: ID!) { venues { venue(id: $id) { marqueeSlogans adultVenue marqueeHiddenSlogans marqueePosters { id image adult } marqueeEventPosters marqueeTipPosters marqueeSocialSlides } } }
+                """, variables: variables, as: type)
+        } catch {
+            response = try await legacyMarqueeSettings(variables: variables, as: type)
+        }
+        return response
     }
 
     /// The read from before the slide choices, and before posters per audience.
@@ -145,10 +191,11 @@ extension VenueManagementClient {
 
     /// Changes the venue's TV slogan settings; nil leaves one as it is. `hiddenSlogans` replaces the slides the venue
     /// turned off (empty shows them all); `eventPosters`, `tipPosters` and `socialSlides` turn those slides on or off
-    /// (a server from before them refuses, so send them only where `hasSlideChoices`). Venue managers may.
+    /// (a server from before them refuses, so send them only where `hasSlideChoices`); `posterSetsOff` replaces the
+    /// poster sets the venue turned off (only where `hasPosterSets`). Venue managers may.
     public func setMarqueeSettings(venueID: String, marqueeSlogans: Bool? = nil, adultVenue: Bool? = nil,
                                    hiddenSlogans: [String]? = nil, eventPosters: Bool? = nil, tipPosters: Bool? = nil,
-                                   socialSlides: Bool? = nil) async throws -> VenueMarqueeSettings {
+                                   socialSlides: Bool? = nil, posterSetsOff: [String]? = nil) async throws -> VenueMarqueeSettings {
         struct Payload: Decodable, Sendable { let venue: VenueMarqueeSettings }
         struct Response: Decodable, Sendable { let updateVenue: Payload }
         var fields: [String: GraphQLValue] = [:]
@@ -158,8 +205,16 @@ extension VenueManagementClient {
         if let eventPosters { fields["marqueeEventPosters"] = .bool(eventPosters) }
         if let tipPosters { fields["marqueeTipPosters"] = .bool(tipPosters) }
         if let socialSlides { fields["marqueeSocialSlides"] = .bool(socialSlides) }
+        if let posterSetsOff { fields["marqueePosterSetsOff"] = .array(posterSetsOff.map { .string($0) }) }
         let variables: [String: GraphQLValue] = ["input": .object(["id": .string(venueID), "venue": .object(fields)])]
         // Newer fields only when changing them, so a server from before them still takes the rest.
+        if posterSetsOff != nil {
+            return try await session.graphQL("""
+                mutation VelvetMarqueePosterSetsOff($input: VenueUpdateInput!) {
+                  updateVenue(input: $input) { venue { marqueeSlogans adultVenue marqueePosterSets { id name shared on posters { id image adult } } } }
+                }
+                """, variables: variables, as: Response.self).updateVenue.venue
+        }
         if eventPosters != nil || tipPosters != nil || socialSlides != nil {
             return try await session.graphQL("""
                 mutation VelvetMarqueeSlideChoices($input: VenueUpdateInput!) {

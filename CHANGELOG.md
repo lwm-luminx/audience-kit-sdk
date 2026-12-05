@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.138.0): poster sets. `VenueMarqueeSettings.posterSets` (`MarqueePosterSet`: id, name, shared, on, posters;
+  the API's `Venue.marqueePosterSets`) and `posterSetsOff`; set with `setMarqueeSettings(venueID:posterSetsOff:)`. With
+  sets (`hasPosterSets`), a venue's screens show every poster of the sets it has on, and `hiddenSlogans` no longer
+  leaves any out (also left out of the cast board).
 - Swift (0.138.0): a venue picks which slides its screens rotate in between looks at the lineup, beyond the Hot Mess
   posters. `VenueMarqueeSettings.eventPosters`, `tipPosters` and `socialSlides` (the API's `Venue.marqueeEventPosters`,
   `marqueeTipPosters`, `marqueeSocialSlides`; all true from a server from before them, with `hasSlideChoices` false),

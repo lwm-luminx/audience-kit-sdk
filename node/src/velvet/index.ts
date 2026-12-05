@@ -2,6 +2,9 @@
 // board the Velvet cast receiver draws. `import { Velvet } from "audience-kit"`.
 export * from "./time.js";
 export * from "./board.js";
+export * from "./tv.js";
+export * from "./stage.js";
+export * from "./live.js";
 export * from "./cable.js";
 export * from "./device.js";
 export * as Queries from "./queries.js";

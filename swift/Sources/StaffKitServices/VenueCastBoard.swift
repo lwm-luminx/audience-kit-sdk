@@ -113,7 +113,7 @@ public struct VenueCastBoard {
         if openSafetyAlert { board["openSafetyAlert"] = true }
         if let slogans, slogans.marqueeSlogans {
             var settings: [String: Any] = ["adult": slogans.adultVenue]
-            if !slogans.hiddenSlogans.isEmpty { settings["hidden"] = slogans.hiddenSlogans }
+            if !slogans.hasPosterSets, !slogans.hiddenSlogans.isEmpty { settings["hidden"] = slogans.hiddenSlogans }
             // The posters to rotate, already filtered: the venue's audience's and AudienceKit's, so the receiver never
             // falls back to its own (Hot Mess) set. Empty shows none.
             settings["slides"] = slogans.showing.compactMap { slide -> [String: Any]? in

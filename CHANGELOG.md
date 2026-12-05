@@ -5,11 +5,17 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
-- Swift (0.137.0): a venue picks which slides its screens rotate in between looks at the lineup, beyond the Hot Mess
+- Swift (0.138.0): a venue picks which slides its screens rotate in between looks at the lineup, beyond the Hot Mess
   posters. `VenueMarqueeSettings.eventPosters`, `tipPosters` and `socialSlides` (the API's `Venue.marqueeEventPosters`,
   `marqueeTipPosters`, `marqueeSocialSlides`; all true from a server from before them, with `hasSlideChoices` false),
   read by `marqueeSettings(venueID:)` and set with `setMarqueeSettings(venueID:eventPosters:tipPosters:socialSlides:)`.
   Not compiled here: Swift needs a Mac.
+- Swift: post sets (0.137.0), for Backstage. `PostSetsClient.sets()` (the API's `postSets`), `preview(_:for:target:posters:startsOn:)`
+  (a `schedulePostSet` dry run, returning `PlannedSetPost`s with each post's time, words, link, poster or `drawn`, and
+  whether it's gone by or taken) and `schedule(_:for:accountIDs:...)`. `PostSetTarget` points the posts at a city,
+  venue, event or person page; `PostSetPosters` picks the set's own, one of its choices, random, or the page's
+  picture. Also `LinkedSocialAccount.isPostable` and `LinkedSocialAccounts.postable(_:)` (connected with no refused
+  post), so the apps post through the API instead of opening Instagram or Facebook when a working link exists.
 - Swift (0.136.0): a venue's own poster. `TalentManagementClient.venueShare(id:)` reads the venue's name, city, own
   photos, poster art and a signed link to `/venues/<id>` as a `SharePack` with `subjectType` VENUE and no performers,
   for Velvet's poster studio; `posterArt(subjectType:id:)` reads a venue's art too. `addPosterArtwork` is also how the

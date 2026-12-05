@@ -5,6 +5,9 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.143.0): closed safety alerts for Arbiter. `SafetyResponderClient.closedAlerts(localeID:first:)` reads the
+  API's `pastSafetyAlerts` (audience_kit_api, alert history): closed and cancelled alerts the caller covers, newest
+  closed first, however long ago, with their outcome and staff note. An API before alert history refuses it.
 - Swift + Kotlin (0.142.0): one find-friends card for two ways. `FindFriendsCard(model:offersOtherWay:otherWayName:
   onFind:otherWay:)` takes the app's other way to find friends (Hot Mess: Connect Facebook) and draws both in one
   compact card: "Find your friends", the Contacts and other-way buttons side by side, and "Not now" as a close

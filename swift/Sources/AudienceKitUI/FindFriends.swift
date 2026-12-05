@@ -62,6 +62,21 @@ private struct QuietButtonStyle: ButtonStyle {
     }
 }
 
+private struct SecondaryButtonStyle: ButtonStyle {
+    let colors: DesignTokens.Colors
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(TokenFont.label)
+            .foregroundStyle(Color(colors.accentInk))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.horizontal, DesignTokens.Spacing.s4)
+            .background(Color(colors.accentSoft), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
+    }
+}
+
 private struct Disc: View {
     let systemImage: String
     let size: CGFloat
@@ -122,39 +137,87 @@ private extension View {
 
 /// "Find friends from your contacts", for the top of a home screen while the person hasn't turned matching on. Draws
 /// nothing when ``ContactMatchingModel/offersCard`` is false. "Not now" hides it for 30 days.
-public struct FindFriendsCard: View {
+///
+/// An app with another way to find friends (Hot Mess: Connect Facebook) passes it as `otherWay`, so both share one
+/// compact card instead of two: one heading, the two buttons side by side, and "Not now" as the close button. Its
+/// buttons get the card's secondary style. "Not now" hides the whole card, other way included.
+public struct FindFriendsCard<OtherWay: View>: View {
     @ObservedObject private var model: ContactMatchingModel
+    private let offersOtherWay: Bool
+    private let otherWayName: String
     private let onFind: @MainActor () -> Void
+    private let otherWay: OtherWay
     @Environment(\.audiencePreset) private var preset
     @Environment(\.colorScheme) private var scheme
 
-    public init(model: ContactMatchingModel, onFind: @escaping @MainActor () -> Void) {
+    /// `otherWayName` names the other way in the copy ("Facebook"); `offersOtherWay` says whether to show it now.
+    public init(model: ContactMatchingModel, offersOtherWay: Bool, otherWayName: String,
+                onFind: @escaping @MainActor () -> Void, @ViewBuilder otherWay: () -> OtherWay) {
         self.model = model
+        self.offersOtherWay = offersOtherWay
+        self.otherWayName = otherWayName
         self.onFind = onFind
+        self.otherWay = otherWay()
     }
 
     public var body: some View {
-        if model.offersCard {
+        let contacts = model.offersCard
+        let other = offersOtherWay && !model.cardHidden
+        if contacts || other {
             let colors = preset.colors(scheme)
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.s3) {
                 HStack(alignment: .top, spacing: DesignTokens.Spacing.s3) {
-                    Disc(systemImage: "person.badge.plus", size: 44, colors: colors)
+                    Disc(systemImage: "person.badge.plus", size: other ? 36 : 44, colors: colors)
                     VStack(alignment: .leading, spacing: DesignTokens.Spacing.s1) {
-                        Text(ContactMatchingCopy.title).font(TokenFont.heading).foregroundStyle(Color(colors.ink))
+                        Text(other ? ContactMatchingCopy.findYourFriends : ContactMatchingCopy.title)
+                            .font(TokenFont.heading).foregroundStyle(Color(colors.ink))
                             .accessibilityAddTraits(.isHeader)
-                        Text(ContactMatchingCopy.cardBody).font(TokenFont.bodySm)
+                        Text(other ? ContactMatchingCopy.cardBody(otherWay: otherWayName, contacts: contacts)
+                                   : ContactMatchingCopy.cardBody)
+                            .font(TokenFont.bodySm)
                             .foregroundStyle(Color(colors.inkMuted)).fixedSize(horizontal: false, vertical: true)
                     }
+                    if other {
+                        Spacer(minLength: 0)
+                        Button { withAnimation { model.hideCard() } } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Color(colors.inkMuted))
+                                .frame(width: 28, height: 28)
+                                .background(Color(colors.border).opacity(0.5), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(ContactMatchingCopy.notNow)
+                    }
                 }
-                HStack(spacing: DesignTokens.Spacing.s2) {
-                    Button(ContactMatchingCopy.findFriends) { onFind() }
-                        .buttonStyle(PrimaryButtonStyle(colors: colors))
-                    Button(ContactMatchingCopy.notNow) { withAnimation { model.hideCard() } }
-                        .buttonStyle(QuietButtonStyle(colors: colors))
+                if other {
+                    HStack(spacing: DesignTokens.Spacing.s2) {
+                        if contacts {
+                            Button { onFind() } label: {
+                                Label(ContactMatchingCopy.contacts, systemImage: "person.crop.circle")
+                            }
+                            .buttonStyle(PrimaryButtonStyle(colors: colors))
+                        }
+                        otherWay.buttonStyle(SecondaryButtonStyle(colors: colors))
+                    }
+                } else {
+                    HStack(spacing: DesignTokens.Spacing.s2) {
+                        Button(ContactMatchingCopy.findFriends) { onFind() }
+                            .buttonStyle(PrimaryButtonStyle(colors: colors))
+                        Button(ContactMatchingCopy.notNow) { withAnimation { model.hideCard() } }
+                            .buttonStyle(QuietButtonStyle(colors: colors))
+                    }
                 }
             }
             .card(colors)
         }
+    }
+}
+
+public extension FindFriendsCard where OtherWay == EmptyView {
+    /// The contacts-only card.
+    init(model: ContactMatchingModel, onFind: @escaping @MainActor () -> Void) {
+        self.init(model: model, offersOtherWay: false, otherWayName: "", onFind: onFind) { EmptyView() }
     }
 }
 

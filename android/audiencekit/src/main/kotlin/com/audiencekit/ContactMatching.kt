@@ -173,6 +173,21 @@ public object ContactMatchingCopy {
         "Friends who turn this on too will show up here. We never keep your contacts or text anyone in them."
     public const val FIND_FRIENDS: String = "Find friends"
     public const val NOT_NOW: String = "Not now"
+
+    /** The heading when the card also offers another way to find friends (Hot Mess: Connect Facebook). */
+    public const val FIND_YOUR_FRIENDS: String = "Find your friends"
+
+    /** The contacts button next to the other way. */
+    public const val CONTACTS: String = "Contacts"
+
+    /**
+     * "Use your contacts or Facebook to see which friends are out. We never keep your contacts." / "Connect Facebook
+     * to see which friends are out and where."
+     */
+    public fun cardBody(otherWay: String, contacts: Boolean): String =
+        if (contacts) "Use your contacts or $otherWay to see which friends are out. We never keep your contacts."
+        else "Connect $otherWay to see which friends are out and where."
+
     public const val CHECKING: String = "Checking your contacts"
     public const val ONLY_CODES_LEAVE: String = "Only scrambled codes leave your phone."
     public const val NUMBER_PRIVATE: String =

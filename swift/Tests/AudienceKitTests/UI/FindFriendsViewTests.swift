@@ -59,6 +59,23 @@ struct FindFriendsViewTests {
         #expect(!friends.offersCard && friends.cardHidden)
     }
 
+    @Test("One card holds contacts and another way, shows for either, and Not now hides both")
+    func combinedCard() async {
+        let stub = GraphQLStub { _ in .data(#"{"me":{"contactMatching":\#(state(available: false))}}"#) }
+        let friends = model(stub)
+        await friends.load()
+        #expect(!friends.offersCard)
+        let card = FindFriendsCard(model: friends, offersOtherWay: true, otherWayName: "Facebook", onFind: {}) {
+            Button("Facebook") {}
+        }
+        #expect(await draws(card))
+
+        friends.hideCard()
+        #expect(!(await draws(card)))
+        #expect(ContactMatchingCopy.cardBody(otherWay: "Facebook", contacts: false)
+                    == "Connect Facebook to see which friends are out and where.")
+    }
+
     @Test("The card stays away while codes can't be texted")
     func cardWithoutTexting() async {
         let stub = GraphQLStub { _ in .data(#"{"me":{"contactMatching":\#(state(available: false))}}"#) }

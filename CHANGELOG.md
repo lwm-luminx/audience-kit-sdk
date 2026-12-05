@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift + Kotlin (0.142.0): one find-friends card for two ways. `FindFriendsCard(model:offersOtherWay:otherWayName:
+  onFind:otherWay:)` takes the app's other way to find friends (Hot Mess: Connect Facebook) and draws both in one
+  compact card: "Find your friends", the Contacts and other-way buttons side by side, and "Not now" as a close
+  button that hides the whole card for 30 days. `FindFriendsCard(model:onFind:)` is unchanged. New copy
+  `ContactMatchingCopy.findYourFriends`, `.contacts` and `.cardBody(otherWay:contacts:)` (Kotlin
+  `FIND_YOUR_FRIENDS`, `CONTACTS`, `cardBody`). Not compiled here (SwiftUI needs a Mac).
 - Swift + Kotlin (0.141.0): trusted devices, so a member an audience admin vouched for signs in from a jailbroken or
   rooted phone where the audience enforces attestation (the API's `POST /v1/token/trust`, audience_kit_api #1289).
   `enrollTrustedDevice(code:)` spends the admin's one-time code on a certificate over a non-exportable P-256 key

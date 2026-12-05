@@ -182,6 +182,17 @@ public enum ContactMatchingCopy {
     public static let cardBody = "Friends who turn this on too will show up here. We never keep your contacts or text anyone in them."
     public static let findFriends = "Find friends"
     public static let notNow = "Not now"
+    /// The heading when the card also offers another way to find friends.
+    public static let findYourFriends = "Find your friends"
+    /// The contacts button next to the other way.
+    public static let contacts = "Contacts"
+
+    /// "Use your contacts or Facebook to see which friends are out. We never keep your contacts." / "Connect Facebook
+    /// to see which friends are out and where."
+    public static func cardBody(otherWay: String, contacts: Bool) -> String {
+        contacts ? "Use your contacts or \(otherWay) to see which friends are out. We never keep your contacts."
+                 : "Connect \(otherWay) to see which friends are out and where."
+    }
     public static let checking = "Checking your contacts"
     public static let onlyCodesLeave = "Only scrambled codes leave your phone."
     public static let numberPrivate = "Your number is never shown on your profile, and nobody can search for you by it."

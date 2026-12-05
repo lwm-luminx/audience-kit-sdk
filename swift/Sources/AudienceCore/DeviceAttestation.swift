@@ -8,7 +8,7 @@ import FoundationNetworking
 /// `attestation` (the API's doc/DEVICE_ATTESTATION.md). On iOS it's App Attest (``AppAttestAttestor``); the Android
 /// SDK sends Play Integrity. Each audience decides whether the API only records it or refuses sign-ins without it.
 public struct DeviceAttestation: Codable, Sendable, Hashable {
-    /// `ios` or `android`.
+    /// `ios` or `android`; `certificate` or `webauthn` for a trusted device (``TrustedDeviceAttestor``).
     public var platform: String
     /// The one-use challenge from `POST /v1/token/attestation` this proof covers.
     public var challenge: String?
@@ -24,10 +24,21 @@ public struct DeviceAttestation: Codable, Sendable, Hashable {
     /// The device can't attest (a simulator, an older OS, the service failing); ``reason`` says why.
     public var unsupported: Bool?
     public var reason: String?
+    /// Trusted device, `certificate`: the certificate the audience issued, Base64 DER.
+    public var certificate: String?
+    /// Trusted device: the signature over the challenge (ECDSA for `certificate`; the WebAuthn assertion signature for
+    /// `webauthn`), Base64.
+    public var signature: String?
+    /// Trusted device, `webauthn`: the security key's credential ID, authenticator data and client data, Base64url.
+    public var credentialID: String?
+    public var authenticatorData: String?
+    public var clientDataJSON: String?
 
     public init(platform: String, challenge: String? = nil, keyID: String? = nil, attestation: String? = nil,
                 assertion: String? = nil, packageName: String? = nil, token: String? = nil,
-                unsupported: Bool? = nil, reason: String? = nil)
+                unsupported: Bool? = nil, reason: String? = nil, certificate: String? = nil,
+                signature: String? = nil, credentialID: String? = nil, authenticatorData: String? = nil,
+                clientDataJSON: String? = nil)
     {
         self.platform = platform
         self.challenge = challenge
@@ -38,6 +49,11 @@ public struct DeviceAttestation: Codable, Sendable, Hashable {
         self.token = token
         self.unsupported = unsupported
         self.reason = reason
+        self.certificate = certificate
+        self.signature = signature
+        self.credentialID = credentialID
+        self.authenticatorData = authenticatorData
+        self.clientDataJSON = clientDataJSON
     }
 
     /// A device that can't attest, and why (a short word: `simulator`, `unsupported`, `attest_failed`…).
@@ -46,9 +62,12 @@ public struct DeviceAttestation: Codable, Sendable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case platform, challenge, attestation, assertion, token, unsupported, reason
+        case platform, challenge, attestation, assertion, token, unsupported, reason, certificate, signature
         case keyID = "key_id"
         case packageName = "package_name"
+        case credentialID = "credential_id"
+        case authenticatorData = "authenticator_data"
+        case clientDataJSON = "client_data_json"
     }
 }
 

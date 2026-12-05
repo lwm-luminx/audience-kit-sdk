@@ -16,6 +16,7 @@ import com.audiencekit.GraphQLCache
 import com.audiencekit.GraphQLCachePolicy
 import com.audiencekit.GraphQLMonitor
 import com.audiencekit.HttpTransport
+import com.audiencekit.TrustedDeviceAttestor
 import com.audiencekit.UrlConnectionTransport
 import com.audiencekit.VisitedLocales
 import java.util.UUID
@@ -56,14 +57,15 @@ public fun installationIdentifier(context: Context): String {
 
 /**
  * An [AudienceKitClient] that keeps its session in a [KeystoreTokenStore] and proves its sign-ins with Play Integrity
- * ([PlayIntegrityAttestor]; pass null to send none). A [monitor] (a `GraphQLOperationLog` for "Check the app", say) is
+ * ([PlayIntegrityAttestor]; pass null to send none), or with a trusted-device certificate once an admin's code is
+ * enrolled ([trustedDeviceAttestor], [AudienceKitClient.enrollTrustedDevice]). A [monitor] (a `GraphQLOperationLog` for "Check the app", say) is
  * told about each GraphQL operation.
  */
 public fun AudienceKitClient(
     context: Context,
     configuration: AudienceKitConfiguration,
     transport: HttpTransport = UrlConnectionTransport(),
-    deviceAttestor: DeviceAttestor? = PlayIntegrityAttestor(context),
+    deviceAttestor: DeviceAttestor? = trustedDeviceAttestor(context),
     monitor: GraphQLMonitor? = null,
     /** Keeps the last good answer to each query; [graphQLCache] gives one under the app's cache folder. */
     cache: GraphQLCache? = null,
@@ -73,6 +75,13 @@ public fun AudienceKitClient(
         configuration, KeystoreTokenStore(context), transport, monitor = monitor, deviceAttestor = deviceAttestor,
         cache = cache, defaultCachePolicy = defaultCachePolicy,
     )
+
+/**
+ * Play Integrity, or a trusted-device certificate over a Keystore key once the member enrolls an admin's code, so a
+ * rooted phone an admin vouched for can sign in where the audience enforces attestation.
+ */
+public fun trustedDeviceAttestor(context: Context, fallback: DeviceAttestor? = PlayIntegrityAttestor(context)): TrustedDeviceAttestor =
+    TrustedDeviceAttestor(fallback, KeystoreTrustedDeviceKey(context), SharedPreferencesTrustedDeviceStore(context))
 
 /** A [FileGraphQLCache] under the app's cache folder, which Android may clear when space runs low and never backs up. */
 public fun graphQLCache(context: Context): FileGraphQLCache =

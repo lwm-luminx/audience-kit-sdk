@@ -5,6 +5,10 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.144.0): the Velvet follow-us slide never shows a Facebook Page by its number. `MarqueeSocial.displayHandle`
+  takes `name` and `fallbackName`: a handle that is only a number (5+ digits) shows as the link's `name` (audience_kit_api
+  `SocialLink.name`), else the venue's name; `VenueWorkspace.socialProfiles` passes the venue's name, and
+  `VenueWorkspace.SocialLink.name` is decoded when a query reads it (none does yet, until the API field is on prod).
 - Node: the Velvet TV logic the Google TV app has, for the Samsung TV app (staff-kit `apps/velvet_tizen`).
   `Velvet.tvShowing` picks what a screen shows from its ranked list (board, chat wall, slideshow, photo wall, live
   activity, pickup, menu, song requests); `Velvet.TVRotation` and `TVStagger` run the break slides (safety, tip,

@@ -102,3 +102,34 @@ import StaffKitServices
     let stopped = try #require(last.jsonBody()["variables"] as? [String: Any])
     #expect(stopped["stopped"] as? Bool == true && stopped["title"] == nil)
 }
+
+@Test func aVenuePicksWhichOtherSlidesItsScreensRotateIn() async throws {
+    func client(hasSlideChoices: Bool) -> (VenueManagementClient, Stub) {
+        let stub = Stub { request in
+            let body = String(data: request.body ?? Data(), encoding: .utf8) ?? ""
+            if body.contains("marqueeEventPosters") {
+                guard hasSlideChoices else { return .json(status: 200, body: #"{"errors":[{"message":"Field 'marqueeEventPosters' doesn't exist on type 'Venue'"}]}"#) }
+                if body.contains("updateVenue") {
+                    return .json(status: 200, body: #"{"data":{"updateVenue":{"venue":{"marqueeSlogans":true,"adultVenue":false,"marqueeEventPosters":true,"marqueeTipPosters":false,"marqueeSocialSlides":true}}}}"#)
+                }
+                return .json(status: 200, body: #"{"data":{"venues":{"venue":{"marqueeSlogans":true,"adultVenue":false,"marqueeHiddenSlogans":[],"marqueePosters":[],"marqueeEventPosters":false,"marqueeTipPosters":true,"marqueeSocialSlides":false}}}}"#)
+            }
+            return .json(status: 200, body: #"{"data":{"venues":{"venue":{"marqueeSlogans":true,"adultVenue":false,"marqueeHiddenSlogans":[],"marqueePosters":[]}}}}"#)
+        }
+        return (VenueManagementClient(session: AudienceManagementSession(baseURL: stub.baseURL, credentialStore: InMemoryCredentialStore(credential: makeCredential(audienceID: "audience", on: stub.baseURL)), session: stub.session)), stub)
+    }
+    let (new, stub) = client(hasSlideChoices: true)
+    let read = try await new.marqueeSettings(venueID: "venue")
+    #expect(read.hasSlideChoices)
+    #expect(!read.eventPosters && read.tipPosters && !read.socialSlides)
+    let changed = try await new.setMarqueeSettings(venueID: "venue", tipPosters: false)
+    #expect(!changed.tipPosters)
+    let sent = try #require(stub.requests.last).jsonBody()
+    let venue = try #require(((sent["variables"] as? [String: Any])?["input"] as? [String: Any])?["venue"] as? [String: Any])
+    #expect(venue["marqueeTipPosters"] as? Bool == false)
+    #expect(venue["marqueeEventPosters"] == nil && venue["marqueeSlogans"] == nil)
+    // A server from before the choices: everything shows as before, and the apps leave the choices out.
+    let old = try await client(hasSlideChoices: false).0.marqueeSettings(venueID: "venue")
+    #expect(!old.hasSlideChoices)
+    #expect(old.eventPosters && old.tipPosters && old.socialSlides)
+}

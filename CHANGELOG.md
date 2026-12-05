@@ -5,6 +5,11 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.137.0): a venue picks which slides its screens rotate in between looks at the lineup, beyond the Hot Mess
+  posters. `VenueMarqueeSettings.eventPosters`, `tipPosters` and `socialSlides` (the API's `Venue.marqueeEventPosters`,
+  `marqueeTipPosters`, `marqueeSocialSlides`; all true from a server from before them, with `hasSlideChoices` false),
+  read by `marqueeSettings(venueID:)` and set with `setMarqueeSettings(venueID:eventPosters:tipPosters:socialSlides:)`.
+  Not compiled here: Swift needs a Mac.
 - Swift (0.136.0): a venue's own poster. `TalentManagementClient.venueShare(id:)` reads the venue's name, city, own
   photos, poster art and a signed link to `/venues/<id>` as a `SharePack` with `subjectType` VENUE and no performers,
   for Velvet's poster studio; `posterArt(subjectType:id:)` reads a venue's art too. `addPosterArtwork` is also how the

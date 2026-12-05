@@ -101,6 +101,16 @@ private func texts(_ board: [String: Any]) -> [String] {
     #expect(slides?.first?["image"] as? String == "https://hotmess.social/m/a.jpg")
 }
 
+@Test func theReceiverGetsNoEventPostersOrFollowUsSlidesTheVenueTurnedOff() {
+    var board = VenueCastBoard(chat: false)
+    board.posters = [MarqueeEventPoster(id: "e1", name: "Show Tunes", when: "Tonight · 9 PM")]
+    board.slogans = VenueMarqueeSettings(marqueeSlogans: true, adultVenue: false)
+    #expect(board.message(venue: venue, events: [], at: now)["posters"] != nil)
+    board.slogans = VenueMarqueeSettings(marqueeSlogans: true, adultVenue: false, eventPosters: false,
+                                         hasSlideChoices: true)
+    #expect(board.message(venue: venue, events: [], at: now)["posters"] == nil)
+}
+
 @Test func shortLinksMatchTheSiteAndTheAPI() {
     // Same codes as hotmess.social src/lib/venueShortLink.ts and Velvet Android's venueJoinLink.
     #expect(venueShortLink("ffffffff-ffff-4fff-8fff-ffffffffffff") == "https://hotmess.social/v/DXLgGAi3")

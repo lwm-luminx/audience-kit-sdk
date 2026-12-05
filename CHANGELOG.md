@@ -5,10 +5,14 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
-- Swift (0.135.0): a venue's own poster. `TalentManagementClient.venueShare(id:)` reads the venue's name, city, own
+- Swift (0.136.0): a venue's own poster. `TalentManagementClient.venueShare(id:)` reads the venue's name, city, own
   photos, poster art and a signed link to `/venues/<id>` as a `SharePack` with `subjectType` VENUE and no performers,
   for Velvet's poster studio; `posterArt(subjectType:id:)` reads a venue's art too. `addPosterArtwork` is also how the
   studio saves a generated poster as the listing's poster.
+- Swift (0.135.0): "Cancel this and all future" for a date of a series, to end the series there.
+  `VenueManagementClient.cancelEventAndFollowing(id:)` (the API's `cancelEventAndFollowing`): the date is canceled, the
+  series' rule gets an UNTIL the day before, and later dates come off the calendar, except ones people RSVPed to, on a
+  ticketing partner or edited on their own, which stay listed as canceled.
 - Swift (0.134.0): fixes a crash when a web sign-in comes back on the Mac. `ASWebAuthenticationSession` calls its
   completion on its own queue (macOS: the SafariLaunchAgent XPC queue), and the sign-ins' completion closures were
   main-actor isolated, so Swift's isolation check trapped (`EXC_BREAKPOINT`, Velvet 1.0 (1648)). `FacebookSignIn` (iOS

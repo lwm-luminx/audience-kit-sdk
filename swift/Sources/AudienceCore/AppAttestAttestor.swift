@@ -114,8 +114,20 @@ public struct DeviceCheckAppAttestService: AppAttestService {
 #endif
 
 extension AppAttestAttestor {
-    /// The attestor ``AudienceSession`` uses unless the app passes its own: App Attest on iOS, none elsewhere.
+    /// The attestor ``AudienceSession`` uses unless the app passes its own: on iOS, App Attest inside a
+    /// ``TrustedDeviceAttestor``, so a member an admin vouched for can enroll a Secure Enclave certificate
+    /// (``AudienceSession/enrollTrustedDevice(code:securityKey:)``) and sign in from a device App Attest won't pass.
+    /// None elsewhere.
     public static var platformDefault: (any DeviceAttestor)? {
+        #if os(iOS) && canImport(DeviceCheck) && canImport(Security)
+        TrustedDeviceAttestor(fallback: appAttestDefault, key: SecureEnclaveTrustedDeviceKey())
+        #else
+        nil
+        #endif
+    }
+
+    /// App Attest alone on iOS; nil elsewhere.
+    public static var appAttestDefault: (any DeviceAttestor)? {
         #if os(iOS) && canImport(DeviceCheck)
         AppAttestAttestor(service: DeviceCheckAppAttestService())
         #else

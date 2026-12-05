@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 public data class DeviceAttestation(
-    /** `android` or `ios`. */
+    /** `android` or `ios`; `certificate` for a trusted device ([TrustedDeviceAttestor]). */
     val platform: String,
     /** The one-use challenge from `POST /v1/token/attestation` this proof covers. */
     val challenge: String? = null,
@@ -26,6 +26,10 @@ public data class DeviceAttestation(
     /** The device can't attest (an emulator, no Play services, the service failing); [reason] says why. */
     val unsupported: Boolean? = null,
     val reason: String? = null,
+    /** Trusted device (`platform` `certificate`, [TrustedDeviceAttestor]): the audience's certificate, Base64 DER. */
+    val certificate: String? = null,
+    /** Trusted device: the ECDSA signature over the challenge's UTF-8 bytes, Base64 DER. */
+    val signature: String? = null,
 ) {
     public companion object {
         /** A device that can't attest, and why (a short word: `emulator`, `unsupported`, `attest_failed`…). */

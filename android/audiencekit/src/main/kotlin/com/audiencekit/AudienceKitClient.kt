@@ -473,6 +473,33 @@ public class AudienceKitClient(
     }
 
     /**
+     * Enrolls this device with the trusted-device code an audience admin issued, so this member can sign in where Play
+     * Integrity fails (a rooted phone): a fresh Keystore key, a CSR over it, and the certificate the audience's CA
+     * issues, which [deviceAttestor] then signs every sign-in with. Needs [deviceAttestor] to be a
+     * [TrustedDeviceAttestor], as `AudienceKitClient(context, …)` makes by default. A wrong or used code throws
+     * [AudienceKitException.SignInFailed] with the API's message.
+     */
+    public suspend fun enrollTrustedDevice(code: String): TrustedDeviceEnrollment {
+        val attestor = deviceAttestor as? TrustedDeviceAttestor
+            ?: throw AudienceKitException.SignInFailed("This app doesn't support trusted devices")
+        val body = buildJsonObject {
+            put("code", code)
+            configuration.host?.let { put("host", it) }
+            put("csr", attestor.certificateSigningRequest())
+        }.toString().toByteArray()
+        val response = perform(APIRequest(method = "POST", path = "/v1/token/trust", body = body, authenticated = false))
+        if (response.status !in 200..299) {
+            val error = runCatching { decodeJson.decodeFromString(ErrorEnvelope.serializer(), response.text) }
+            throw AudienceKitException.SignInFailed(error.getOrNull()?.message)
+        }
+        val enrollment = decode(TrustedDeviceEnrollment.serializer(), response.text, decodeJson)
+        val certificate = enrollment.certificate?.let { java.util.Base64.getDecoder().decode(it) }
+            ?: throw AudienceKitException.SignInFailed("The trusted-device answer had no certificate")
+        attestor.saveCertificate(certificate)
+        return enrollment
+    }
+
+    /**
      * Re-issues the session token at `POST /v1/token/refresh` (the same session, signed with the API's current key)
      * and stores it. Sessions don't expire yet; call this after a long time away, or when the API says the token's
      * key was retired. A 401 means the session ended, like any other call.

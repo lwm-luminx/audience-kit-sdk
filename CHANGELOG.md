@@ -5,6 +5,16 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift + Kotlin (0.141.0): trusted devices, so a member an audience admin vouched for signs in from a jailbroken or
+  rooted phone where the audience enforces attestation (the API's `POST /v1/token/trust`, audience_kit_api #1289).
+  `enrollTrustedDevice(code:)` spends the admin's one-time code on a certificate over a non-exportable P-256 key
+  (Swift `SecureEnclaveTrustedDeviceKey`, Kotlin `KeystoreTrustedDeviceKey` with StrongBox where there is one);
+  `TrustedDeviceAttestor` then signs each sign-in's challenge with it (`platform: "certificate"`) and otherwise falls
+  back to App Attest / Play Integrity. It's now the default attestor on iOS and in `AudienceKitClient(context, …)`.
+  Swift also enrolls WebAuthn security keys such as a YubiKey (`enrollTrustedDevice(code:securityKey: true)`,
+  `ASSecurityKeyAuthenticator` and `TrustedDeviceAttestor.withSecurityKeys` in AudienceKitUI; the audience host must
+  be a `webcredentials:` associated domain). Not compiled here: the Secure Enclave, AuthenticationServices and
+  Android Keystore pieces need a Mac / the Android SDK; the shared logic is tested on Linux and the JVM.
 - Swift (0.140.0): TestFlight invites, for Focus. `TestflightInvites` holds the staff endpoint's GraphQL
   (`me { testflightApps testflightTesters(groupId:) }`, `inviteTestflightTester`, `resendTestflightInvite`,
   `removeTestflightTester`) with `TestflightApp`, `TestflightGroup` (`invitable`: external groups only) and

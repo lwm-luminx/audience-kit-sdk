@@ -461,6 +461,12 @@ extension VenueManagementClient {
     public func deleteEvent(id: String) async throws {
         try await operation("deleteEvent", inputType: "EventDeleteInput", input: ["id": .string(id)], selection: "deletedId")
     }
+    /// "Cancel this and all future": cancels a date of a series and ends the series the day before. That date, and
+    /// later ones people RSVPed to, that are on a ticketing partner or were edited on their own, stay listed as
+    /// canceled (paid covers are refunded); the other later dates come off the calendar.
+    public func cancelEventAndFollowing(id: String) async throws {
+        try await operation("cancelEventAndFollowing", inputType: "EventCancelFollowingInput", input: ["id": .string(id)], selection: "event { id }")
+    }
     /// Deletes a series and its upcoming occurrences, except ones edited on their own or with RSVPs.
     public func deleteSeries(id: String) async throws {
         try await operation("deleteEventSeries", inputType: "EventSeriesDeleteInput", input: ["id": .string(id)], selection: "deletedId")

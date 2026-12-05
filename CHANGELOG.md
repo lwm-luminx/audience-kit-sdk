@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.145.0): Threads linking for posting (audience_kit_api #1314). `SocialAccountsClient.threadsAuthorizationURL(_:app:)`
+  asks the API's `startSocialThreads` for Threads' sign-in page; `ThreadsSignIn.link(authorizationURL:)` runs it in a
+  web authentication session and returns the linked username from `audiencekit-social://threads?handle=…`
+  (`ThreadsLink.handle(from:)`, with `.declined` / `.failed(reason)`). `LinkedSocialAccounts.threads`. Offer it only
+  where `offeredProviders()` includes "threads": the API lists it once Threads is set up on that server. Not compiled
+  here (needs a Mac).
 - Swift (0.144.0): the Velvet follow-us slide never shows a Facebook Page by its number. `MarqueeSocial.displayHandle`
   takes `name` and `fallbackName`: a handle that is only a number (5+ digits) shows as the link's `name` (audience_kit_api
   `SocialLink.name`), else the venue's name; `VenueWorkspace.socialProfiles` passes the venue's name, and

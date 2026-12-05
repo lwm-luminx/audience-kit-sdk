@@ -2,13 +2,13 @@ import Foundation
 import AudienceCore
 import StaffKitCore
 
-/// One of a listing's social accounts on a network AudienceKit can post to (Facebook, Instagram, Bluesky, Mastodon): a social
+/// One of a listing's social accounts on a network AudienceKit can post to (Facebook, Instagram, Bluesky, Mastodon, Threads): a social
 /// link on the listing, with whether a token that may post as it is connected. Talent and venue managers link their
 /// Facebook Page, and the Instagram professional account linked to that Page, from the apps (see the API's
 /// doc/SOCIAL_PUBLISHING.md); the tokens never come back.
 public struct LinkedSocialAccount: Decodable, Sendable, Identifiable, Hashable {
     public let id: String
-    /// facebook, instagram, bluesky or mastodon.
+    /// facebook, instagram, bluesky, mastodon or threads.
     public let provider: String
     /// The username, Bluesky handle or Mastodon name@server, without the leading @.
     public let handle: String
@@ -60,6 +60,7 @@ public struct LinkedSocialAccounts: Sendable, Hashable {
     public var instagram: LinkedSocialAccount? { account("instagram") }
     public var bluesky: LinkedSocialAccount? { account("bluesky") }
     public var mastodon: LinkedSocialAccount? { account("mastodon") }
+    public var threads: LinkedSocialAccount? { account("threads") }
     /// Whether any account is connected for posting: what Automatic posting needs before it can be bought.
     public var hasConnected: Bool { accounts.contains(where: \.connected) }
     public func isLinked(_ provider: String) -> Bool { account(provider)?.connected == true }
@@ -82,7 +83,7 @@ public struct LinkedSocialAccounts: Sendable, Hashable {
 public struct SocialPost: Decodable, Sendable, Identifiable, Hashable {
     public struct Delivery: Decodable, Sendable, Identifiable, Hashable {
         public let id: String
-        /// facebook, instagram, bluesky or mastodon.
+        /// facebook, instagram, bluesky, mastodon or threads.
         public let provider: String
         /// scheduled, publishing, published or failed.
         public let status: String
@@ -284,6 +285,28 @@ public struct SocialAccountsClient: Sendable {
             """, variables: ["input": .object(input)], as: Response.self)
         guard let value = response.startSocialMastodon?.authorizeUrl, let url = URL(string: value) else {
             throw AudienceKitError.decoding("The Mastodon sign-in page was missing")
+        }
+        return url
+    }
+
+    /// Threads' sign-in page, for ``ThreadsSignIn``. Once they allow AudienceKit to post, the API connects the
+    /// listing's threads account itself; reload ``accounts(of:)`` after (`startSocialThreads`). Offered only where
+    /// ``offeredProviders()`` includes "threads": the API leaves it out until Threads is set up on that server, and an
+    /// older API refuses the mutation.
+    public func threadsAuthorizationURL(_ owner: Owner,
+                                        app: String = Bundle.main.bundleIdentifier ?? "") async throws -> URL {
+        struct Payload: Decodable, Sendable { let authorizeUrl: String }
+        struct Response: Decodable, Sendable { let startSocialThreads: Payload? }
+        let input: [String: GraphQLValue] = [
+            "ownerId": .string(owner.id), "platform": .string("ios"), "app": .string(app),
+        ]
+        let response = try await session.graphQL("""
+            mutation StaffStartSocialThreads($input: SocialThreadsStartInput!) {
+              startSocialThreads(input: $input) { authorizeUrl }
+            }
+            """, variables: ["input": .object(input)], as: Response.self)
+        guard let value = response.startSocialThreads?.authorizeUrl, let url = URL(string: value) else {
+            throw AudienceKitError.decoding("The Threads sign-in page was missing")
         }
         return url
     }

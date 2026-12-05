@@ -133,3 +133,24 @@ import StaffKitServices
     #expect(!old.hasSlideChoices)
     #expect(old.eventPosters && old.tipPosters && old.socialSlides)
 }
+
+@Test func aVenueShowsTheWholeOfThePosterSetsItHasOn() async throws {
+    let stub = Stub { request in
+        let body = String(data: request.body ?? Data(), encoding: .utf8) ?? ""
+        if body.contains("updateVenue") {
+            return .json(status: 200, body: #"{"data":{"updateVenue":{"venue":{"marqueeSlogans":true,"adultVenue":false,"marqueePosterSets":[{"id":"ak","name":"AudienceKit posters","shared":true,"on":false,"posters":[]}]}}}}"#)
+        }
+        return .json(status: 200, body: #"{"data":{"venues":{"venue":{"marqueeSlogans":true,"adultVenue":false,"marqueeHiddenSlogans":["a"],"marqueePosters":[{"id":"a","image":"https://hotmess.social/m/a.jpg","adult":false}],"marqueeEventPosters":true,"marqueeTipPosters":true,"marqueeSocialSlides":true,"marqueePosterSets":[{"id":"ak","name":"AudienceKit posters","shared":true,"on":false,"posters":[{"id":"k","image":"https://audiencekit.com/m/k.jpg","adult":false}]},{"id":"hm","name":"Hot Mess posters","shared":false,"on":true,"posters":[{"id":"a","image":"https://hotmess.social/m/a.jpg","adult":false}]}]}}}}"#)
+    }
+    let client = VenueManagementClient(session: AudienceManagementSession(baseURL: stub.baseURL, credentialStore: InMemoryCredentialStore(credential: makeCredential(audienceID: "audience", on: stub.baseURL)), session: stub.session))
+    let read = try await client.marqueeSettings(venueID: "venue")
+    #expect(read.hasPosterSets)
+    #expect(read.posterSets.map(\.name) == ["AudienceKit posters", "Hot Mess posters"])
+    #expect(read.posterSetsOff == ["ak"])
+    // The server's list is the union of the sets that are on; the old one-by-one choice leaves none out.
+    #expect(read.showing.map(\.id) == ["a"])
+    _ = try await client.setMarqueeSettings(venueID: "venue", posterSetsOff: ["ak"])
+    let sent = try #require(stub.requests.last).jsonBody()
+    let venue = try #require(((sent["variables"] as? [String: Any])?["input"] as? [String: Any])?["venue"] as? [String: Any])
+    #expect(venue["marqueePosterSetsOff"] as? [String] == ["ak"])
+}

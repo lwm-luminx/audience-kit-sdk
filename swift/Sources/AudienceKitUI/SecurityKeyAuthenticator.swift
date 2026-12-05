@@ -19,12 +19,14 @@ public final class ASSecurityKeyAuthenticator: NSObject, SecurityKeyAuthenticato
         )
         request.credentialParameters = [ASAuthorizationPublicKeyCredentialParameters(algorithm: .ES256)]
         request.attestationPreference = .direct
-        let credential = try await perform(request)
-        guard let registration = credential as? ASAuthorizationSecurityKeyPublicKeyCredentialRegistration,
-              let attestationObject = registration.rawAttestationObject
-        else { throw ASAuthorizationError(.failed) }
-        return SecurityKeyRegistration(credentialID: registration.credentialID, attestationObject: attestationObject,
-                                       clientDataJSON: registration.rawClientDataJSON)
+        return try await perform(request) { credential in
+            guard let registration = credential as? ASAuthorizationSecurityKeyPublicKeyCredentialRegistration,
+                  let attestationObject = registration.rawAttestationObject
+            else { throw ASAuthorizationError(.failed) }
+            return SecurityKeyRegistration(credentialID: registration.credentialID,
+                                           attestationObject: attestationObject,
+                                           clientDataJSON: registration.rawClientDataJSON)
+        }
     }
 
     public func assert(relyingParty: String, challenge: Data, credentialID: Data) async throws
@@ -35,17 +37,29 @@ public final class ASSecurityKeyAuthenticator: NSObject, SecurityKeyAuthenticato
         request.allowedCredentials = [ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor(
             credentialID: credentialID, transports: ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport.allSupported
         )]
-        let credential = try await perform(request)
-        guard let assertion = credential as? ASAuthorizationSecurityKeyPublicKeyCredentialAssertion else {
-            throw ASAuthorizationError(.failed)
+        return try await perform(request) { credential in
+            guard let assertion = credential as? ASAuthorizationSecurityKeyPublicKeyCredentialAssertion else {
+                throw ASAuthorizationError(.failed)
+            }
+            return SecurityKeyAssertion(credentialID: assertion.credentialID,
+                                        authenticatorData: assertion.rawAuthenticatorData,
+                                        clientDataJSON: assertion.rawClientDataJSON, signature: assertion.signature)
         }
-        return SecurityKeyAssertion(credentialID: assertion.credentialID,
-                                    authenticatorData: assertion.rawAuthenticatorData,
-                                    clientDataJSON: assertion.rawClientDataJSON, signature: assertion.signature)
+    }
+
+    /// Runs the request on the main actor and turns its credential into a Sendable value there, so the
+    /// non-Sendable `ASAuthorizationCredential` never leaves the main actor (Swift 6 region isolation).
+    @MainActor
+    private func perform<Value: Sendable>(
+        _ request: ASAuthorizationRequest,
+        unpack: @Sendable (ASAuthorizationCredential) throws -> Value
+    ) async throws -> Value {
+        let credential = try await authorize(request)
+        return try unpack(credential)
     }
 
     @MainActor
-    private func perform(_ request: ASAuthorizationRequest) async throws -> ASAuthorizationCredential {
+    private func authorize(_ request: ASAuthorizationRequest) async throws -> ASAuthorizationCredential {
         let controller = ASAuthorizationController(authorizationRequests: [request])
         let delegate = Delegate()
         controller.delegate = delegate

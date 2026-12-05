@@ -35,6 +35,10 @@ public struct LinkedSocialAccount: Decodable, Sendable, Identifiable, Hashable {
         self.lastError = lastError
     }
 
+    /// Whether posting as it should work now: connected, and its last post wasn't refused (a revoked or expired token
+    /// shows as ``lastError``). The apps post through the API instead of opening the network's app while it is.
+    public var isPostable: Bool { connected && (lastError ?? "").isEmpty }
+
     /// "@handle", or the name when there's no handle (a Facebook Page without a username shows its ID as handle).
     public var displayName: String {
         if provider == "facebook", let name, !name.isEmpty, handle.allSatisfy(\.isNumber) { return name }
@@ -59,6 +63,10 @@ public struct LinkedSocialAccounts: Sendable, Hashable {
     /// Whether any account is connected for posting: what Automatic posting needs before it can be bought.
     public var hasConnected: Bool { accounts.contains(where: \.connected) }
     public func isLinked(_ provider: String) -> Bool { account(provider)?.connected == true }
+    /// The account on a network the apps can post as right now (``LinkedSocialAccount/isPostable``), if any.
+    public func postable(_ provider: String) -> LinkedSocialAccount? {
+        accounts.first { $0.provider == provider && $0.isPostable }
+    }
 
     /// After linking Facebook: why Instagram didn't come with it, when it didn't. Through Facebook, Instagram connects
     /// only as the professional account linked to the Page; without a Page, link Instagram on its own

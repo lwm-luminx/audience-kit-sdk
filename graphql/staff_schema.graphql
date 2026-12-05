@@ -18345,6 +18345,11 @@ type EquipmentTrack {
   reportedAtMs: Float
 
   """
+  Hash of the cloud song asset; fetch once and cache.
+  """
+  songAssetHash: String
+
+  """
   Equipment adapter, such as alphatheta-connect.
   """
   source: String
@@ -28678,6 +28683,11 @@ interface IVenueMusic @mixin(extensionKey: "music", field: "music", null: false,
     """
     query: String!
   ): [MusicServiceTrack!]! @endpoint(in: [STAFF])
+
+  """
+  Song data cached by hash, readable by this venue’s music and screen devices.
+  """
+  songAsset(contentHash: String!): VenueSongAsset @endpoint(in: [STAFF])
 }
 
 """
@@ -37877,6 +37887,16 @@ type Mutation {
   ): AppReviewCodeAddPayload @requires(permissions: ["audience:admin:*", "platform:admin:*"])
 
   """
+  Explicitly adds a discovered screen to the configured venue displays.
+  """
+  addDiscoveredVenueScreen(
+    """
+    Parameters for VenueScreenDiscoveryAdd
+    """
+    input: VenueScreenDiscoveryAddInput!
+  ): VenueScreenDiscoveryAddPayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue", "venues:read:venue"]) @endpoint(in: [STAFF])
+
+  """
   Adds a photo taken with the app's camera at a venue (only while the app places
   you there): it's marked AMATEUR, credited to you, put on the event under way
   there, and tagged with whoever is on stage, so it shows on the venue's, the
@@ -39355,7 +39375,7 @@ type Mutation {
     Parameters for SocialAutopostPlanDelete
     """
     input: SocialAutopostPlanDeleteInput!
-  ): SocialAutopostPlanDeletePayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
+  ): SocialAutopostPlanDeletePayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team", "venues:write:mine", "venues:write:venue"]) @endpoint(in: [STAFF])
 
   """
   Takes someone off a show's support staff.
@@ -41355,6 +41375,16 @@ type Mutation {
   ): SafetyShiftPresenceReportPayload @requires(permissions: ["chat:moderate:mine", "chat:moderate:venue", "audience:moderate:*"])
 
   """
+  Uploads an immutable song asset for the calling venue. Active Velvet lyric playback authorizes screen use.
+  """
+  reportSongAsset(
+    """
+    Parameters for VenueSongAssetReport
+    """
+    input: VenueSongAssetReportInput!
+  ): VenueSongAssetReportPayload @requires(permissions: ["venues:read:venue"]) @endpoint(in: [STAFF])
+
+  """
   Tells the API which country the signed-in user's app store is in (StoreKit's
   Storefront.countryCode, Play Billing's BillingConfig.countryCode), so it knows
   whether they need proof of age (the United Kingdom and Australia). Send it at
@@ -41390,6 +41420,16 @@ type Mutation {
     """
     input: VenueOpenReportInput!
   ): VenueOpenReportPayload @requires(permissions: ["users:write:self"])
+
+  """
+  Remembers discovered screen identifiers without registering or enabling a display.
+  """
+  reportVenueScreenDiscovery(
+    """
+    Parameters for VenueScreenDiscoveryReport
+    """
+    input: VenueScreenDiscoveryReportInput!
+  ): VenueScreenDiscoveryReportPayload @requires(permissions: ["venues:write:mine", "venues:write:venue", "events:write:mine", "events:write:venue", "venues:read:venue"]) @endpoint(in: [STAFF])
 
   """
   Adds same-device identifiers to a screen and joins matching routes within this venue. Missing identifiers are retained.
@@ -41715,7 +41755,7 @@ type Mutation {
     Parameters for SocialAutopostPlanRun
     """
     input: SocialAutopostPlanRunInput!
-  ): SocialAutopostPlanRunPayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
+  ): SocialAutopostPlanRunPayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team", "venues:write:mine", "venues:write:venue"]) @endpoint(in: [STAFF])
 
   """
   Opens, pauses or closes a persona's ad account: an active one makes it an advertiser.
@@ -42002,16 +42042,17 @@ type Mutation {
   """
   Sets up (or changes) regular automatic posts for the audience’s, a venue’s or
   a person’s connected social accounts (doc/SOCIAL_AUTOPOSTS.md). Admins any; a
-  person’s own managers (Backstage) only that person’s, with the kinds my_gig
-  and my_post, while the person holds the social_posting entitlement (FORBIDDEN,
-  reason subscription_required, otherwise). Arguments left out keep their value.
+  person’s own managers (Backstage) or a venue’s (Velvet) only that listing’s,
+  with the kinds my_gig and my_post, and while a subscription is required only
+  with the social_posting entitlement (FORBIDDEN, reason subscription_required,
+  otherwise). Arguments left out keep their value.
   """
   saveSocialAutopostPlan(
     """
     Parameters for SocialAutopostPlanSave
     """
     input: SocialAutopostPlanSaveInput!
-  ): SocialAutopostPlanSavePayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team"]) @endpoint(in: [STAFF])
+  ): SocialAutopostPlanSavePayload @requires(permissions: ["audience:write:*", "people:write:mine", "people:write:my_troupes", "people:write:social_team", "venues:write:mine", "venues:write:venue"]) @endpoint(in: [STAFF])
 
   """
   Adds a trusted issuer (no id) or changes one: an app whose JWTs sign people in
@@ -44216,6 +44257,7 @@ input NowPlayingReportInput {
   every play, pause and seek so screens keep lyrics in time.
   """
   positionMs: Int
+  songAssetHash: String
 
   """
   What reported it, such as spotify-mac.
@@ -48108,6 +48150,11 @@ type PhysicalScreen {
   Previously reported connection and app IDs.
   """
   identifiers: [ScreenIdentifier!]!
+
+  """
+  Last observed friendly name.
+  """
+  name: String
 }
 
 """
@@ -49445,9 +49492,19 @@ type PostSet {
   description: String!
 
   """
+  Whether it comes round every year (anchorOn is the next one).
+  """
+  everyYear: Boolean!
+
+  """
   Its key, as schedulePostSet takes it.
   """
   key: ID!
+
+  """
+  The look of the posters drawn for its posts that have no poster file: night, ribbon, holiday, calm or platform.
+  """
+  look: String!
 
   """
   What it is called.
@@ -49524,6 +49581,12 @@ type PostSetPlanned {
   What it says, filled in.
   """
   body: String!
+
+  """
+  Whether it has no poster file, so it gets a poster drawn in the set’s look
+  with its headline when it is scheduled (posterUrl is null until then).
+  """
+  drawn: Boolean!
 
   """
   Its headline.
@@ -66716,6 +66779,11 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasPosterArt & HasRevi
   description: String
 
   """
+  Observed screens available to add, excluding configured display routes.
+  """
+  discoveredScreens: [PhysicalScreen!]! @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
+
+  """
   Its screen groups (such as Bar TVs): sets of screens that show the same thing. Its managers and devices only.
   """
   displayGroups: [VenueDisplayGroup!]! @requires(permissions: ["venues:read:mine", "venues:read:venue", "venues:admin:*"]) @endpoint(in: [STAFF])
@@ -67206,6 +67274,18 @@ type Venue implements HasBanner & HasCredits & HasPhoto & HasPosterArt & HasRevi
   (connectSocialFacebook, connectSocialBluesky). Its managers only; empty for everyone else.
   """
   socialAccounts: [SocialAccount!]! @requires(permissions: ["venues:write:*", "venues:write:mine", "venues:write:venue"]) @endpoint(in: [STAFF])
+
+  """
+  Its automatic post plan in the audience (saveSocialAutopostPlan), if it has one. Its managers only.
+  """
+  socialAutopostPlan: SocialAutopostPlan @requires(permissions: ["venues:write:*", "venues:write:mine", "venues:write:venue"]) @endpoint(in: [STAFF])
+
+  """
+  Whether it holds the social_posting entitlement (Backstage’s $5/month
+  subscription), bought for it or held by its audience, which its own managers
+  need to plan automatic posts. Its managers only; false for everyone else.
+  """
+  socialPostingEntitled: Boolean! @requires(permissions: ["venues:write:*", "venues:write:mine", "venues:write:venue"]) @endpoint(in: [STAFF])
 
   """
   Posts it sent or scheduled to its social accounts, newest first. Its managers only.
@@ -70804,6 +70884,11 @@ type VenueMusicView implements IVenueMusic {
     """
     query: String!
   ): [MusicServiceTrack!]! @endpoint(in: [STAFF])
+
+  """
+  Song data cached by hash, readable by this venue’s music and screen devices.
+  """
+  songAsset(contentHash: String!): VenueSongAsset @endpoint(in: [STAFF])
 }
 
 """
@@ -71382,6 +71467,76 @@ type VenueRequestsView implements IVenueRequests {
   Whether the venue takes song requests at all (updateVenue songRequests); whether any are open now is `song.open`.
   """
   takesRequests: Boolean!
+}
+
+"""
+Autogenerated input type of VenueScreenDiscoveryAdd
+"""
+input VenueScreenDiscoveryAddInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The discovered physical screen.
+  """
+  physicalScreenId: ID!
+}
+
+"""
+Autogenerated return type of VenueScreenDiscoveryAdd.
+"""
+type VenueScreenDiscoveryAddPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The configured display.
+  """
+  display: VenueDisplay!
+}
+
+"""
+Autogenerated input type of VenueScreenDiscoveryReport
+"""
+input VenueScreenDiscoveryReportInput {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  IDs observed on one device.
+  """
+  identifiers: [ScreenIdentifierInput!]!
+
+  """
+  The observed friendly name; never used to match identity.
+  """
+  name: String
+
+  """
+  The venue observing this device.
+  """
+  venueId: ID!
+}
+
+"""
+Autogenerated return type of VenueScreenDiscoveryReport.
+"""
+type VenueScreenDiscoveryReportPayload {
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+
+  """
+  The remembered physical identity.
+  """
+  physicalScreen: PhysicalScreen!
 }
 
 """
@@ -71975,6 +72130,42 @@ type VenueSlideshowSavePayload {
   The slideshow.
   """
   slideshow: VenueSlideshow!
+}
+
+"""
+Immutable song lyrics, syllables and musical analysis. Cache by contentHash; clocks arrive separately.
+"""
+type VenueSongAsset {
+  """
+  Versioned JSON content. SHA-256 of these exact UTF-8 bytes is contentHash.
+  """
+  body: String!
+  contentHash: String!
+}
+
+"""
+Autogenerated input type of VenueSongAssetReport
+"""
+input VenueSongAssetReportInput {
+  body: String!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
+  contentHash: String!
+}
+
+"""
+Autogenerated return type of VenueSongAssetReport.
+"""
+type VenueSongAssetReportPayload {
+  asset: VenueSongAsset!
+
+  """
+  A unique identifier for the client performing the mutation.
+  """
+  clientMutationId: String
 }
 
 """

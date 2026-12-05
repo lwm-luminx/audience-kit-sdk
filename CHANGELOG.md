@@ -5,6 +5,13 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift: post sets (0.135.0), for Backstage. `PostSetsClient.sets()` (the API's `postSets`), `preview(_:for:target:posters:startsOn:)`
+  (a `schedulePostSet` dry run, returning `PlannedSetPost`s with each post's time, words, link, poster or `drawn`, and
+  whether it's gone by or taken) and `schedule(_:for:accountIDs:...)`. `PostSetTarget` points the posts at a city,
+  venue, event or person page; `PostSetPosters` picks the set's own, one of its choices, random, or the page's
+  picture. Also `LinkedSocialAccount.isPostable` and `LinkedSocialAccounts.postable(_:)` (connected with no refused
+  post), so the apps post through the API instead of opening Instagram or Facebook when a working link exists. Not
+  compiled here: Swift needs a Mac.
 - Swift (0.134.0): fixes a crash when a web sign-in comes back on the Mac. `ASWebAuthenticationSession` calls its
   completion on its own queue (macOS: the SafariLaunchAgent XPC queue), and the sign-ins' completion closures were
   main-actor isolated, so Swift's isolation check trapped (`EXC_BREAKPOINT`, Velvet 1.0 (1648)). `FacebookSignIn` (iOS

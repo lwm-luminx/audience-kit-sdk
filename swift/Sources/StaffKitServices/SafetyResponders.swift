@@ -77,6 +77,17 @@ public struct SafetyResponderClient: Sendable {
                                          variables: variables, as: Response.self).responderSafetyAlerts.nodes
     }
 
+    /// Closed and cancelled alerts the caller covers, newest closed first, however long ago (API
+    /// `pastSafetyAlerts`): the times, outcome and staff note stay; the thread is gone once purged. `localeID`
+    /// narrows it to one locale and those within it. An API before alert history refuses the field.
+    public func closedAlerts(localeID: String? = nil, first: Int = 50) async throws -> [StaffSafetyAlert] {
+        struct Response: Decodable, Sendable { let pastSafetyAlerts: GraphQLNodes<StaffSafetyAlert> }
+        var variables: [String: GraphQLValue] = ["first": .int(first)]
+        if let localeID { variables["localeId"] = .string(localeID) }
+        return try await session.graphQL("query ArbiterClosedSafetyAlerts($localeId: ID, $first: Int) { pastSafetyAlerts(localeId: $localeId, first: $first) { nodes { \(fields) } } }",
+                                         variables: variables, as: Response.self).pastSafetyAlerts.nodes
+    }
+
     /// On or off duty, and when they're pushed (nil keeps it).
     @discardableResult
     public func setDuty(onDuty: Bool, hears: String? = nil) async throws -> SafetyResponder? {

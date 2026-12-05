@@ -72,6 +72,17 @@ private let responderAlertJSON = #"""
     #expect(variables["localeId"] as? String == "l1")
 }
 
+@Test func aResponderLooksBackOnClosedAlerts() async throws {
+    let closed = responderAlertJSON.replacingOccurrences(of: #""state":"ACKNOWLEDGED""#, with: #""state":"CLOSED""#)
+        .replacingOccurrences(of: #""outcome":null"#, with: #""outcome":"NOT_NEEDED""#)
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{"pastSafetyAlerts":{"nodes":[\#(closed)]}}}"#) }
+    let alerts = try await responderClient(stub).closedAlerts(localeID: "l1", first: 20)
+    #expect(alerts.map(\.outcome) == ["NOT_NEEDED"] && alerts.allSatisfy { !$0.isActive })
+    let (query, variables, _) = try lastRequest(stub)
+    #expect(query.contains("pastSafetyAlerts(localeId: $localeId, first: $first)") && !query.contains("reporter"))
+    #expect(variables["localeId"] as? String == "l1" && variables["first"] as? Int == 20)
+}
+
 @Test func aResponderReadsAndSetsTheirDuty() async throws {
     let responder = #"{"kind":"MODERATOR","hears":"ALL","onDuty":false,"everywhere":true,"locales":[]}"#
     let stub = Stub { request in

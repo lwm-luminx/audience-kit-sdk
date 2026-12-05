@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.139.0): TestFlight invites, for Focus. `TestflightInvites` holds the staff endpoint's GraphQL
+  (`me { testflightApps testflightTesters(groupId:) }`, `inviteTestflightTester`, `resendTestflightInvite`,
+  `removeTestflightTester`) with `TestflightApp`, `TestflightGroup` (`invitable`: external groups only) and
+  `TestflightTester` (`displayName`, `stateTitle`, `isPublicLink`), and `TestflightInvitesCopy`. AudienceKit
+  administrators only; the API calls App Store Connect (API #1287, whose staff schema this carries, with
+  `Audience.ownPerson` and `Person.audienceOwn` from API next).
 - Swift (0.138.0): a venue picks which slides its screens rotate in between looks at the lineup, beyond the Hot Mess
   posters. `VenueMarqueeSettings.eventPosters`, `tipPosters` and `socialSlides` (the API's `Venue.marqueeEventPosters`,
   `marqueeTipPosters`, `marqueeSocialSlides`; all true from a server from before them, with `hasSlideChoices` false),

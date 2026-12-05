@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift (0.140.0): TestFlight invites, for Focus. `TestflightInvites` holds the staff endpoint's GraphQL
+  (`me { testflightApps testflightTesters(groupId:) }`, `inviteTestflightTester`, `resendTestflightInvite`,
+  `removeTestflightTester`) with `TestflightApp`, `TestflightGroup` (`invitable`: external groups only) and
+  `TestflightTester` (`displayName`, `stateTitle`, `isPublicLink`), and `TestflightInvitesCopy`. AudienceKit
+  administrators only; the API calls App Store Connect (API #1287, whose staff schema this carries, with
+  `Audience.ownPerson` and `Person.audienceOwn` from API next).
 - Swift (0.139.0): poster sets. `VenueMarqueeSettings.posterSets` (`MarqueePosterSet`: id, name, shared, on, posters;
   the API's `Venue.marqueePosterSets`) and `posterSetsOff`; set with `setMarqueeSettings(venueID:posterSetsOff:)`. With
   sets (`hasPosterSets`), a venue's screens show every poster of the sets it has on, and `hiddenSlogans` no longer

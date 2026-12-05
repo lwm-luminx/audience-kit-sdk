@@ -159,3 +159,26 @@ private func backstage(_ stub: Stub) -> TalentManagementClient {
     #expect(painted.tipBannerUrl == "https://cdn/painted.png")
     #expect(painted.tips.count == 2)
 }
+
+@Test func venueShareIsTheVenuesOwnPosterWithItsPhotosAndLink() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"""
+        {"data":{"shareLink":{"url":"https://hotmess.social/venues/v1?e=v3.abc"},
+         "venues":{"venue":{"id":"v1","name":"PAX","bannerUrl":"https://cdn/banner.jpg","locale":{"name":"Seattle"},
+          "screenBackdrops":[{"url":"https://cdn/bar.jpg","source":"OWN","hasText":false,"focalPoint":null,"faces":[]},
+                             {"url":"https://cdn/menu.jpg","source":"OWN","hasText":true,"focalPoint":null,"faces":[]}],
+          "posterArt":[{"id":"a1","kind":"COMMISSIONED","status":"READY","orientation":"PORTRAIT","url":"https://cdn/mine.jpg","artistName":null},
+                       {"id":"a2","kind":"BACKGROUND","status":"GENERATING","orientation":"PORTRAIT","url":null,"artistName":null}]}}}}
+        """#) }
+    let pack = try #require(try await backstage(stub).venueShare(id: "v1"))
+    #expect(pack.subjectType == "VENUE")
+    #expect(pack.subjectID == "v1")
+    #expect(pack.title == "PAX")
+    #expect(pack.place == "Seattle")
+    #expect(pack.performers.isEmpty)
+    #expect(pack.venuePhotos.map(\.url) == ["https://cdn/bar.jpg"])
+    #expect(pack.artistPoster?.id == "a1")
+    #expect(pack.pending.map(\.id) == ["a2"])
+    #expect(pack.caption() == "PAX\nSeattle\nhttps://hotmess.social/venues/v1?e=v3.abc")
+    let variables = try #require(stub.requests.last).jsonBody()["variables"] as? [String: Any]
+    #expect(variables?["path"] as? String == "/venues/v1")
+}

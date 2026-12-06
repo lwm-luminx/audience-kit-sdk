@@ -101,14 +101,14 @@ public struct PrivacySettingsView: View {
                     }
                 }
                 Section {
-                    Toggle(PrivacySettingsCopy.showAtVenues, isOn: binding(settings.showAtVenues, model.setShowAtVenues))
+                    Toggle(PrivacySettingsCopy.showAtVenues, isOn: binding(settings.showAtVenues) { await model.setShowAtVenues($0) })
                         .accessibilityIdentifier("privacy.showAtVenues")
                 } footer: {
                     Text(PrivacySettingsCopy.showAtVenuesDetail)
                 }
                 Section {
                     Picker(PrivacySettingsCopy.rsvpVisibility,
-                           selection: binding(settings.rsvpVisibility, model.setRSVPVisibility)) {
+                           selection: binding(settings.rsvpVisibility) { await model.setRSVPVisibility($0) }) {
                         ForEach(RSVPVisibility.allCases, id: \.self) { Text(PrivacySettingsCopy.rsvpLabel($0)).tag($0) }
                     }
                     .accessibilityIdentifier("privacy.rsvpVisibility")
@@ -117,13 +117,13 @@ public struct PrivacySettingsView: View {
                 }
                 Section {
                     Picker(PrivacySettingsCopy.nameDisplay,
-                           selection: binding(settings.nameDisplay, model.setNameDisplay)) {
+                           selection: binding(settings.nameDisplay) { await model.setNameDisplay($0) }) {
                         ForEach(NameDisplay.allCases, id: \.self) {
                             Text(PrivacySettingsCopy.nameLabel($0, example: exampleName)).tag($0)
                         }
                     }
                     .accessibilityIdentifier("privacy.nameDisplay")
-                    Toggle(PrivacySettingsCopy.chatPhoto, isOn: binding(settings.chatPhoto, model.setChatPhoto))
+                    Toggle(PrivacySettingsCopy.chatPhoto, isOn: binding(settings.chatPhoto) { await model.setChatPhoto($0) })
                         .accessibilityIdentifier("privacy.chatPhoto")
                 } footer: {
                     Text("\(PrivacySettingsCopy.nameDisplayDetail) \(PrivacySettingsCopy.chatPhotoDetail)")
@@ -168,8 +168,10 @@ public struct PrivacySettingsView: View {
         .accessibilityIdentifier("privacy.level.\(level.rawValue)")
     }
 
-    private func binding<Value>(_ value: Value, _ set: @escaping (Value) async -> Void) -> Binding<Value> {
-        Binding(get: { value }, set: { new in Task { await set(new) } })
+    private func binding<Value: Sendable>(
+        _ value: Value, _ set: @escaping @MainActor @Sendable (Value) async -> Void
+    ) -> Binding<Value> {
+        Binding(get: { value }, set: { new in Task { @MainActor in await set(new) } })
     }
 }
 

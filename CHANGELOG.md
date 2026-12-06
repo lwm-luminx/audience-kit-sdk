@@ -5,6 +5,12 @@ One changelog for the whole SDK from 0.24.0 on. Earlier releases are in [swift/C
 
 ## Unreleased
 
+- Swift + Kotlin (0.146.0): privacy settings, what a person shows other people (audience_kit_api doc/PRIVACY_SETTINGS.md).
+  `privacySettings()`, `updatePrivacySettings(level:showAtVenues:rsvpVisibility:nameDisplay:chatPhoto:)`,
+  `dismissPrivacyNudge(_:)`, `acceptPrivacyNudge(_:)`; `PrivacyLevel` (Only me / Friends / Community / custom),
+  `RSVPVisibility`, `NameDisplay`, `PrivacyNudge` and shared `PrivacySettingsCopy`. AudienceKitUI adds
+  `PrivacySettingsModel`, `PrivacySettingsView` (the levels, then each setting) and `PrivacyNudgeCard`, which draws one
+  allowed nudge with "Not now" the same size as yes, or nothing.
 - Swift (0.145.0): Threads linking for posting (audience_kit_api #1314). `SocialAccountsClient.threadsAuthorizationURL(_:app:)`
   asks the API's `startSocialThreads` for Threads' sign-in page; `ThreadsSignIn.link(authorizationURL:)` runs it in a
   web authentication session and returns the linked username from `audiencekit-social://threads?handle=…`

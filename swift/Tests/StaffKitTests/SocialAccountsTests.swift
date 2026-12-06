@@ -191,3 +191,22 @@ private func socialAccounts(_ stub: Stub) -> SocialAccountsClient {
     #expect((body["query"] as? String)?.contains("venues { venue(id: $id) { socialPosts(limit: $limit)") == true)
     #expect((body["variables"] as? [String: Any])?["limit"] as? Int == 5)
 }
+
+@Test func linkingThreadsAsksTheAPIForThreadsSignInPage() async throws {
+    let stub = Stub { _ in .json(status: 200, body: #"{"data":{"startSocialThreads":{"authorizeUrl":"https://threads.net/oauth/authorize?client_id=x"}}}"#) }
+    let url = try await socialAccounts(stub).threadsAuthorizationURL(.person(id: "p1"), app: "com.audiencekit.Backstage")
+    #expect(url.host == "threads.net")
+}
+
+@Test func threadsCallbackGivesTheHandleOrWhy() throws {
+    #expect(try ThreadsLink.handle(from: #require(URL(string: "audiencekit-social://threads?handle=hotmess"))) == "hotmess")
+    #expect(throws: ThreadsLink.LinkError.declined) {
+        try ThreadsLink.handle(from: #require(URL(string: "audiencekit-social://threads?error=access_denied")))
+    }
+    #expect(throws: ThreadsLink.LinkError.failed("Testers only")) {
+        try ThreadsLink.handle(from: #require(URL(string: "audiencekit-social://threads?error=link_failed&error_description=Testers%20only")))
+    }
+    #expect(throws: ThreadsLink.LinkError.invalidCallback) {
+        try ThreadsLink.handle(from: #require(URL(string: "audiencekit-social://mastodon?handle=x%40y.z")))
+    }
+}
